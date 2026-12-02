@@ -124,7 +124,7 @@ function bindWizSubjects() {
     const card = e.target.closest("[data-sid]"); if (!card) return; const sid = card.dataset.sid;
     if (e.target.hasAttribute("data-wdel")) { S.subjects = S.subjects.filter((s) => s.id !== sid); S.exams = S.exams.filter((x) => x.subjectId !== sid); save(); onboarding(2); }
     if (e.target.dataset.wdelex) { e.preventDefault(); S.exams = S.exams.filter((x) => x.id !== e.target.dataset.wdelex); save(); onboarding(2); }
-    if (e.target.hasAttribute("data-wex")) { const d = $("[data-wdate]", card).value; if (!d) return toast("Elige la fecha"); S.exams.push({ id: uid(), subjectId: sid, title: $("[data-wtitle]", card).value || "Examen", date: d, time: "09:00", topicIds: [] }); save(); onboarding(2); }
+    if (e.target.hasAttribute("data-wex")) { const d = $("[data-wdate]", card).value; if (!validDate(d)) return toast("Elige una fecha completa y válida"); S.exams.push({ id: uid(), subjectId: sid, title: $("[data-wtitle]", card).value || "Examen", date: d, time: "09:00", topicIds: [] }); save(); onboarding(2); }
   };
 }
 function styleCard(st) {
@@ -281,10 +281,27 @@ $("#view-subjects").addEventListener("change", (e) => {
   const s = subj(card.dataset.sid); const ex = S.exams.find((x) => x.id === e.target.closest("[data-eid]")?.dataset.eid); const t = s.topics.find((x) => x.id === e.target.closest("[data-tid]")?.dataset.tid);
   const v = e.target.value;
   if (e.target.matches("[data-scolor]")) s.color = v; if (e.target.matches("[data-sname]")) s.name = v.trim() || s.name; if (e.target.matches("[data-sper]")) s.perTopic = +v || 45;
-  if (ex && e.target.matches("[data-etitle]")) ex.title = v; if (ex && e.target.matches("[data-edate]")) ex.date = v; if (ex && e.target.matches("[data-etime]")) ex.time = v;
+  // Campos del examen: se guardan sin redibujar mientras editas (ver focusout)
+  if (ex && e.target.matches("[data-etitle],[data-edate],[data-etime]")) { commitExamField(ex, e.target, false); return; }
   if (t && e.target.matches("[data-status]")) { t.status = +v; if (t.status === 2 && (t.mastery ?? 0) < 0.8) t.mastery = null; }
   if (t && e.target.matches("[data-weight]")) t.weight = +v;
   save(); R.subjects();
+});
+// La fecha solo cambia si TÚ la cambias y queda completa y válida
+const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && +v.slice(0, 4) >= 2000 && +v.slice(0, 4) <= 2100 && !isNaN(new Date(v + "T12:00:00"));
+function commitExamField(ex, el, final) {
+  const v = el.value;
+  if (el.matches("[data-edate]")) {
+    if (validDate(v)) { if (v !== ex.date) { ex.date = v; save(); if (final) toast(`📌 Fecha fijada: ${fmtDate(v, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`); } }
+    else if (final) { el.value = ex.date; toast("Fecha incompleta o no válida: se mantiene " + fmtDate(ex.date, { day: "numeric", month: "long", year: "numeric" })); }
+  } else if (el.matches("[data-etime]")) { if (/^\d{2}:\d{2}$/.test(v)) { ex.time = v; save(); } else if (final) el.value = ex.time || "09:00"; }
+  else if (el.matches("[data-etitle]")) { ex.title = v.trim() || "Examen"; save(); }
+}
+$("#view-subjects").addEventListener("focusout", (e) => {
+  const el = e.target; if (!el.matches?.("[data-etitle],[data-edate],[data-etime]")) return;
+  const ex = S.exams.find((x) => x.id === el.closest("[data-eid]")?.dataset.eid); if (!ex) return;
+  commitExamField(ex, el, true);
+  setTimeout(() => { if (!$("#view-subjects").contains(document.activeElement) || !document.activeElement.matches("input,select,textarea")) R.subjects(); }, 0);
 });
 $("#view-subjects").addEventListener("click", (e) => {
   const card = e.target.closest("[data-sid]"); if (!card || e.target.closest("[data-folder]")) return; const s = subj(card.dataset.sid); const T = e.target;
@@ -292,7 +309,7 @@ $("#view-subjects").addEventListener("click", (e) => {
   if (T.matches("[data-sdel]") && confirm(`¿Eliminar ${s.name} con sus temas y exámenes?`)) { S.subjects = S.subjects.filter((x) => x !== s); S.exams = S.exams.filter((x) => x.subjectId !== s.id); }
   else if (T.matches("[data-edel]")) S.exams = S.exams.filter((x) => x.id !== exId);
   else if (T.matches("[data-tdel]")) s.topics = s.topics.filter((x) => x.id !== tId);
-  else if (T.matches("[data-addexam]")) { const d = $("[data-newdate]", card).value; if (!d) return toast("Elige la fecha del examen"); S.exams.push({ id: uid(), subjectId: s.id, title: $("[data-newtitle]", card).value || "Examen", date: d, time: "09:00", topicIds: [] }); }
+  else if (T.matches("[data-addexam]")) { const d = $("[data-newdate]", card).value; if (!validDate(d)) return toast("Elige una fecha de examen completa y válida"); S.exams.push({ id: uid(), subjectId: s.id, title: $("[data-newtitle]", card).value || "Examen", date: d, time: "09:00", topicIds: [] }); }
   else if (T.matches("[data-etopics]")) return examTopicsModal(S.exams.find((x) => x.id === exId));
   else if (T.matches("[data-ocr]")) return ocrModal(s);
   else if (T.matches("[data-sflash]")) return deckFromSubject(s);
