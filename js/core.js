@@ -13,7 +13,7 @@ export const fmtDate = (d, opt = { weekday: "short", day: "numeric", month: "sho
 export const fmtTime = (ms) => new Date(ms).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 export const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`);
 export const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
-export const COLORS = ["#7c5cff", "#ff6b9d", "#2ecc71", "#f5b041", "#3cb4ff", "#ff7f50", "#a0e75a", "#c56cf0", "#17c0eb", "#ffb8b8"];
+export const COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]; // paleta categórica validada (CVD)
 export const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); };
 
 // ---------- Estado ----------

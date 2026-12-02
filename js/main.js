@@ -11,7 +11,7 @@ const R = {};
 let current = "dashboard";
 export function show(view) {
   current = view;
-  $$("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+  $$("#nav button, #bottomNav [data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   R[view]?.(); window.scrollTo(0, 0);
 }
@@ -752,20 +752,102 @@ R.methods = () => {
 };
 
 R.progress = () => {
-  const perDay = {}; S.logs.forEach((l) => (perDay[l.date] = (perDay[l.date] || 0) + l.min));
-  const d = today(); const start = addDays(d, -(7 * 21 + weekday(d)));
-  let cells = ""; for (let x = start; x <= d; x = addDays(x, 1)) { const m = perDay[x] || 0; cells += `<i class="${m === 0 ? "" : m < 30 ? "l1" : m < 60 ? "l2" : m < 120 ? "l3" : "l4"}" title="${x}: ${m} min"></i>`; }
+  const d = today(); const perDay = {}; const perDaySubj = {};
+  S.logs.forEach((l) => { perDay[l.date] = (perDay[l.date] || 0) + l.min; ((perDaySubj[l.date] ||= {})[l.subjectId || ""] = (perDaySubj[l.date]?.[l.subjectId || ""] || 0) + l.min); });
+  const sumRange = (a, b) => { let t = 0; for (let x = a; x <= b; x = addDays(x, 1)) t += perDay[x] || 0; return t; };
+  const monday = addDays(d, -weekday(d)); const week = sumRange(monday, addDays(monday, 6)); const prevWeek = sumRange(addDays(monday, -7), addDays(monday, -1));
+  const diff = week - prevWeek; const diffPct = prevWeek ? Math.round((diff / prevWeek) * 100) : null;
+  const goalDays = [...Array(7)].filter((_, i) => { const x = addDays(monday, i); return x <= d && (perDay[x] || 0) >= (S.profile.dailyMin[i] || 0) && (S.profile.dailyMin[i] || 0) > 0; }).length;
+  const goalAvg = Math.round(S.profile.dailyMin.reduce((a, b) => a + b, 0) / 7);
+  const wk = [...Array(7)].map((_, i) => ({ day: addDays(monday, i), min: perDay[addDays(monday, i)] || 0, goal: S.profile.dailyMin[i] || 0 }));
+  const wmax = Math.max(60, ...wk.map((x) => x.min), ...wk.map((x) => x.goal));
+  const logged = new Set(Object.keys(perDay)); let streak = 0; for (let i = logged.has(d) ? 0 : 1; logged.has(addDays(d, -i)); i++) streak++;
+  const allTopics = S.subjects.flatMap((s) => s.topics); const studied = allTopics.filter((t) => t.status > 0).length;
   const total = Object.values(perDay).reduce((a, b) => a + b, 0);
-  const by = (k) => { const o = {}; S.logs.forEach((l) => (o[l[k] || ""] = (o[l[k] || ""] || 0) + l.min)); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
-  const bars = (rows, name) => { const max = Math.max(1, ...rows.map((r) => r[1])); return rows.map(([id, m]) => `<div>${name(id)} · ${fmtMin(m)}<div class="bar"><i style="width:${(m / max) * 100}%"></i></div></div>`).join("") || `<p class="muted">Usa el Pomodoro para registrar tu estudio.</p>`; };
+  const plan = buildPlan(); const ups = upcomingExams(); const next = ups[0]; const nf = next && forecast(next, plan);
+  const paceTxt = nf ? ({ ok: "Vas bien", warn: "Vas justo", bad: "Vas tarde" }[nf.level]) : "";
+
+  // Mapa de días (17 semanas)
+  const WEEKS = 17; const hmStart = addDays(monday, -7 * (WEEKS - 1)); const hmDays = []; for (let x = hmStart; x <= addDays(monday, 6); x = addDays(x, 1)) hmDays.push(x);
+  const inRange = hmDays.filter((x) => x <= d); const studiedDays = inRange.filter((x) => perDay[x]).length; const hmTotal = inRange.reduce((a, x) => a + (perDay[x] || 0), 0);
+  const best = inRange.reduce((b, x) => ((perDay[x] || 0) > (perDay[b] || 0) ? x : b), inRange[0]);
+  const lvl = (m) => (m === 0 ? 0 : m < 30 ? 1 : m < 60 ? 2 : m < 120 ? 3 : 4);
+  let months = ""; let lastM = "";
+  for (let w = 0; w < WEEKS; w++) { const m = addDays(hmStart, w * 7).slice(5, 7); months += `<span>${m !== lastM ? new Date(addDays(hmStart, w * 7) + "T12:00").toLocaleDateString("es-ES", { month: "short" }).replace(".", "") : ""}</span>`; lastM = m; }
+  const cells = hmDays.map((x) => x > d ? `<i class="future"></i>` : `<i class="h${lvl(perDay[x] || 0)} ${x === hmSel ? "sel" : ""}" data-hday="${x}" title="${fmtDate(x)}: ${fmtMin(perDay[x] || 0)}"></i>`).join("");
+
+  // Reparto por asignatura
+  const bySubj = {}; S.logs.forEach((l) => (bySubj[l.subjectId || ""] = (bySubj[l.subjectId || ""] || 0) + l.min));
+  const slices = Object.entries(bySubj).filter(([, m]) => m > 0).sort((a, b) => b[1] - a[1]).map(([id, m]) => ({ id, m, name: subj(id)?.name || "General", color: subj(id)?.color || "#8a8fb0" }));
+
+  // Temario
+  const tem = S.subjects.filter((s) => s.topics.length).map((s) => { const rated = s.topics.filter((t) => t.mastery != null || t.status > 0); return { s, rated: rated.length, avg: rated.length ? rated.reduce((a, t) => a + topicMastery(t), 0) / rated.length : 0 }; });
+  const ratedAll = tem.reduce((a, x) => a + x.rated, 0);
+  const mlvl = (t) => (t.mastery == null && !t.status ? "m0" : topicMastery(t) < 0.25 ? "m1" : topicMastery(t) < 0.5 ? "m2" : topicMastery(t) < 0.75 ? "m3" : "m4");
+
   $("#view-progress").innerHTML = `<h1>📈 Progreso</h1>
-    <div class="card"><h2>🔥 Tus días de estudio</h2><div class="heat">${cells}</div><div class="muted">${Object.keys(perDay).length} días estudiando · ${fmtMin(total)} en total</div></div>
-    <div class="card"><h2>⏱️ Tiempo por asignatura</h2>${bars(by("subjectId"), (id) => dot(subj(id)) + esc(subj(id)?.name || "General"))}</div>
-    <div class="card"><h2>🧭 Tiempo por método</h2>${bars(by("method"), (id) => (method(id) ? method(id).icon + " " + method(id).name : "Sin método"))}</div>
-    <div class="card"><h2>🎓 Simulacros</h2><table>${S.quizHist.filter((h) => h.mock).slice(-10).reverse().map((h) => `<tr><td>${fmtDate(h.date)}</td><td>${esc(subj(h.subjectId)?.name || "")}</td><td><b>${(h.grade ?? 0).toFixed(1)}</b></td></tr>`).join("") || "<tr><td class='muted'>Aún ninguno</td></tr>"}</table></div>
+    <div class="weekhero">
+      <span class="eyebrow">ESTA SEMANA</span>
+      <div class="row" style="align-items:baseline"><span class="bigtime">${fmtMin(week)}</span>${prevWeek || week ? `<span class="chip">${diff >= 0 ? "+" : "−"}${fmtMin(Math.abs(diff))} que la anterior</span>` : ""}</div>
+      <div class="muted">${goalDays} ${goalDays === 1 ? "día llegaste" : "días llegaste"} a tu objetivo diario (media ${fmtMin(goalAvg)})</div>
+      <div class="wbars" role="img" aria-label="Minutos estudiados cada día de esta semana">
+        <div class="goalline" style="bottom:${(goalAvg / wmax) * 100}%" title="Objetivo medio: ${fmtMin(goalAvg)}"></div>
+        ${wk.map((x, i) => `<div class="wcol ${x.day === d ? "today" : ""} ${x.day > d ? "fut" : ""}" title="${DAYS[i]}: ${fmtMin(x.min)} de ${fmtMin(x.goal)}"><div class="wbar ${x.min >= x.goal && x.goal ? "hit" : ""}" style="height:${Math.max(x.min ? 3 : 1.5, (x.min / wmax) * 100)}%"></div><span>${"LMXJVSD"[i]}</span></div>`).join("")}
+      </div>
+    </div>
+    <div class="grid2">
+      ${statCard("🔥", "Racha", `${streak} ${streak === 1 ? "día" : "días"}`, "Seguidos estudiando")}
+      ${statCard("🏆", "Temario", allTopics.length ? pct(studied / allTopics.length) : "—", `${studied} de ${allTopics.length} temas estudiados`)}
+      ${statCard("⏱️", "Total estudiado", fmtMin(total), diffPct == null ? "Esta semana: " + fmtMin(week) : `Esta semana, ${diffPct >= 0 ? "+" : ""}${diffPct} %`)}
+      ${statCard("🎯", "Próximo examen", next ? `${nf.daysLeft} ${nf.daysLeft === 1 ? "día" : "días"}` : "—", next ? `<span class="${nf.level}-t">${esc(subj(next.subjectId).name)} · ${paceTxt}</span>` : "Sin exámenes")}
+    </div>
+    <h2>Tus exámenes</h2><p class="muted">Toca un examen para ver qué te falta y qué repasar.</p>
+    ${ups.map((ex) => { const f = forecast(ex, plan); const s = subj(ex.subjectId); const g = predictGrade(ex); return `<div class="card row exlist" data-act="grade:${ex.id}">${dot(s)}<b style="flex:1">${esc(s.name)}${ex.title !== "Examen" ? " · " + esc(ex.title) : ""}</b><span class="muted">${fmtDate(ex.date)} · ${f.daysLeft} días · nota hoy ${g.grade.toFixed(1)}</span><span class="pill ${f.level}">${f.label}</span></div>`; }).join("") || `<p class="muted">Sin exámenes próximos.</p>`}
+    <div class="card row quickmock"><span class="qicon">🎓</span><div style="flex:1"><b>Simulacro rápido</b><div class="muted">12 minutos y 10 preguntas de tus apuntes: te da tu nota y qué repasar para subirla.</div></div>
+      <select id="qmSubj">${S.subjects.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select><button class="primary" id="qmGo">▶ Hacer simulacro</button></div>
+    <h2>Tu tiempo</h2><p class="muted">Cada casilla es un día: cuanto más oscura, más tiempo estudiaste. Toca una para verlo.</p>
+    <div class="card"><div class="row"><h3 style="flex:1;margin:0">Tus días de estudio</h3><span class="muted">${studiedDays} días · ${fmtMin(hmTotal)} en ${WEEKS} semanas</span></div>
+      <div class="hm"><div class="hmonths">${months}</div><div class="hdays"><span>L</span><span></span><span>X</span><span></span><span>V</span><span></span><span>D</span></div><div class="hgrid">${cells}</div></div>
+      <div class="row"><span style="flex:1">${perDay[best] ? `Tu mejor día: <b>${fmtDate(best, { day: "numeric", month: "short" })}, ${fmtMin(perDay[best])}</b>` : "Aún no hay días registrados"}</span><span class="muted hlegend">Menos <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> Más</span></div>
+      <div id="hDetail">${hmSel ? dayDetail(hmSel, perDaySubj[hmSel]) : ""}</div></div>
+    <div class="card"><h3>Reparto del tiempo</h3><p class="muted">Por asignatura, desde que empezaste</p>
+      ${slices.length ? `<div class="donutwrap">${donut(slices, total)}<table class="dlegend">${slices.map((x) => `<tr><td><i class="dot" style="background:${x.color}"></i>${esc(x.name)}</td><td><b>${(x.m / 60).toLocaleString("es-ES", { maximumFractionDigits: 1 })} h</b></td><td class="muted">${Math.round((x.m / total) * 100)}%</td></tr>`).join("")}</table></div>` : `<p class="muted">Usa el Pomodoro para registrar tu estudio.</p>`}</div>
+    <h2>Tu temario</h2><p class="muted">Cada casilla es un tema, con el color de cuánto te lo sabes. ${ratedAll} de ${allTopics.length} valorados. Toca uno para explicarlo de memoria.</p>
+    <div class="card">${tem.map(({ s, avg: a, rated }) => `<div class="temrow"><div class="row"><b style="flex:1">${dot(s)}${esc(s.name)}</b><span>${rated ? pct(a) + " de media" : "sin valorar"}</span></div>
+      <div class="temgrid">${s.topics.map((t) => `<i class="${mlvl(t)}" data-explain="${s.id}|${t.id}" title="${esc(t.title)}: ${t.mastery == null && !t.status ? "sin valorar" : pct(topicMastery(t))}"></i>`).join("")}</div></div>`).join("") || `<p class="muted">Añade temas en 📚 Asignaturas.</p>`}
+      <div class="muted hlegend">Sin valorar <i class="m0"></i> · No lo sé <i class="m1"></i><i class="m2"></i><i class="m3"></i><i class="m4"></i> Me lo sé</div></div>
+    <div class="card"><h3>🧭 Tiempo por método</h3>${methodBars()}</div>
     <form id="manualLog" class="card row"><b>Registrar estudio a mano:</b><select name="s">${subjOptions("", "(general)")}</select><input name="min" type="number" min="1" placeholder="minutos" required><button>Guardar</button></form>`;
+  $$("[data-hday]").forEach((c) => (c.onclick = () => { hmSel = c.dataset.hday; R.progress(); $("#hDetail").scrollIntoView({ block: "nearest" }); }));
+  $("#qmGo") && ($("#qmGo").onclick = () => quickMock($("#qmSubj").value));
   $("#manualLog").onsubmit = (e) => { e.preventDefault(); logStudy(+e.target.min.value, e.target.s.value || null, null, null); toast("Guardado"); R.progress(); };
 };
+let hmSel = null;
+const statCard = (icon, label, value, sub) => `<div class="statcard"><span class="sicon">${icon}</span><span class="muted">${label}</span><b>${value}</b><span class="muted">${sub}</span></div>`;
+function dayDetail(day, by) {
+  const rows = Object.entries(by || {}).sort((a, b) => b[1] - a[1]);
+  return `<div class="dayd"><b>${fmtDate(day, { weekday: "long", day: "numeric", month: "long" })}</b>: ${rows.length ? rows.map(([id, m]) => `${dot(subj(id))}${esc(subj(id)?.name || "General")} ${fmtMin(m)}`).join(" · ") : "no estudiaste"}</div>`;
+}
+function donut(slices, total) {
+  const R0 = 70, W = 22, C = 2 * Math.PI * R0; let off = 0; const gap = slices.length > 1 ? 2 : 0;
+  const arcs = slices.map((x) => { const len = (x.m / total) * C; const a = `<circle r="${R0}" cx="90" cy="90" fill="none" stroke="${x.color}" stroke-width="${W}" stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 90 90)"><title>${esc(x.name)}: ${fmtMin(x.m)} (${Math.round((x.m / total) * 100)}%)</title></circle>`; off += len; return a; }).join("");
+  return `<svg viewBox="0 0 180 180" class="donut" role="img" aria-label="Reparto del tiempo por asignatura">${arcs}<text x="90" y="88" text-anchor="middle" class="dnum">${Math.round(total / 60)} h</text><text x="90" y="108" text-anchor="middle" class="dsub">en total</text></svg>`;
+}
+function methodBars() {
+  const o = {}; S.logs.forEach((l) => (o[l.method || ""] = (o[l.method || ""] || 0) + l.min)); const rows = Object.entries(o).sort((a, b) => b[1] - a[1]); const max = Math.max(1, ...rows.map((r) => r[1]));
+  return rows.map(([id, m]) => `<div>${method(id) ? method(id).icon + " " + method(id).name : "Sin método"} · ${fmtMin(m)}<div class="bar"><i style="width:${(m / max) * 100}%"></i></div></div>`).join("") || `<p class="muted">Elige un método al empezar el Pomodoro.</p>`;
+}
+function quickMock(sid) {
+  const s = subj(sid); if (!s) return toast("Añade una asignatura");
+  const ex = upcomingExams().find((e) => e.subjectId === sid) || { id: "quick-" + sid, subjectId: sid, title: "Simulacro", date: today(), topicIds: [] };
+  modal(`<h2>🎓 Preparando simulacro de ${esc(s.name)}…</h2>`); runMock(ex, 10, 0, 12, false);
+}
+// Botón central "Estudiar": empieza lo siguiente del plan de hoy
+function quickStudy() {
+  if (S.timer && !S.timer.paused && S.timer.endAt) return show("timer");
+  const b = (buildPlan().plan[today()] || []).find((x) => x.min > 0 && x.kind !== "exam");
+  show("timer"); if (b) { pomo.presetAndStart(b.subjectId, b.topicId || null, b.method || null); toast(`A por ello: ${subj(b.subjectId)?.name} · ${b.label}`); }
+}
 
 R.settings = () => {
   const p = S.profile;
@@ -785,6 +867,13 @@ R.settings = () => {
   $("#importFile").onchange = async (e) => { try { const d = JSON.parse(await e.target.files[0].text()); replaceState({ ...d, apiKey: S.apiKey }); toast("Datos importados"); location.reload(); } catch { toast("Archivo no válido"); } };
   $("#resetBtn").onclick = () => { if (confirm("¿Borrar TODOS tus datos?")) { resetState(); location.reload(); } };
 };
+
+// ---------- Tema y barra inferior ----------
+const applyTheme = () => { document.documentElement.dataset.theme = S.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); };
+applyTheme();
+$("#themeBtn").onclick = () => { S.theme = document.documentElement.dataset.theme === "light" ? "dark" : "light"; save(); applyTheme(); };
+$$("#bottomNav [data-view]").forEach((b) => (b.onclick = () => show(b.dataset.view)));
+$("#studyBtn").onclick = quickStudy;
 
 // ---------- Arranque ----------
 let deferredInstall = null;
