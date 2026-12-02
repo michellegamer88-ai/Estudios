@@ -216,3 +216,12 @@ input[type=color]{width:44px;height:38px;padding:2px;cursor:pointer}
 .wgrid input{width:22px;height:22px;accent-color:var(--accent);cursor:pointer}
 details.card>summary{cursor:pointer}
 .scroll{overflow-x:auto}
+
+.pickbar.active{border:2px solid var(--accent)}
+.pickchip{border-radius:99px;border:2px solid var(--line2)}
+.pickchip.on{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 22%,var(--panel2));font-weight:700}
+.cday.picking{cursor:copy}
+.cday.picking:not(.past):hover{border-color:var(--accent)}
+.cday.picked{border-color:var(--pc)!important;background:color-mix(in srgb,var(--pc) 18%,var(--panel2))}
+.pin{font-size:.68rem;color:var(--text)}
+.pindot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:3px;vertical-align:middle}

@@ -1,5 +1,5 @@
 // Service worker: funciona sin conexión y muestra las notificaciones del pomodoro
-const CACHE = "apuntia-v7";
+const CACHE = "apuntia-v9";
 const FILES = ["./", "index.html", "styles.css", "icon.svg", "manifest.webmanifest", "js/core.js", "js/nlp.js", "js/ai.js", "js/methods.js", "js/planner.js", "js/pomodoro.js", "js/docs.js", "js/main.js"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))); self.clients.claim(); });

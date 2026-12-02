@@ -86,7 +86,7 @@ function onboarding(step = 0) {
     <form id="wAddSubj" class="row"><input name="n" placeholder="Nueva asignatura (p. ej. Biología, Derecho Civil II)" style="flex:1" required><button>+ Añadir asignatura</button></form>`;
   if (step === 3) body = `<h2>¿Cuánto tiempo puedes estudiar cada día?</h2><p class="muted">El calendario repartirá este tiempo entre tus asignaturas.</p>
     <div class="days">${DAYS.map((d, i) => `<label>${d}<input type="number" min="0" step="15" data-day="${i}" value="${p.dailyMin[i]}"> min</label>`).join("")}</div>
-    <h2>¿Qué días quieres estudiar cada asignatura?</h2><p class="muted">Marca los días. El calendario solo pondrá cada asignatura en los días que elijas.</p>${weekGrid()}`;
+    <h2>¿Qué días quieres estudiar cada asignatura?</h2><p class="muted">Marca los días de la semana. Después, en 📅 Calendario, también podrás elegir días exactos (por ejemplo, el 3, el 7 y el 10).</p>${weekGrid()}`;
   if (step === 4) body = `<h2>Test: ¿cómo aprendes mejor?</h2><p class="muted">Responde con sinceridad, no hay respuestas buenas o malas.</p>
     ${TEST.map((q, i) => `<div class="tq"><b>${i + 1}. ${esc(q.q)}</b>${q.o.map((o, k) => `<label class="topt"><input type="radio" name="q${i}" value="${k}" ${wiz.answers[i] === k ? "checked" : ""}> ${esc(o[0])}</label>`).join("")}</div>`).join("")}`;
   if (step === 5) {
@@ -205,7 +205,7 @@ function examCard(ex, plan) {
 // =====================================================================
 // CALENDARIO
 // =====================================================================
-let calMonth = today().slice(0, 7), calDay = today(), calDaysOpen = null;
+let calMonth = today().slice(0, 7), calDay = today(), calDaysOpen = null, calPick = null; // calPick: asignatura cuyos días exactos se están eligiendo
 document.addEventListener("toggle", (e) => { if (e.target.id === "calDays") calDaysOpen = e.target.open; }, true);
 R.calendar = () => {
   const plan = buildPlan(); const [y, m] = calMonth.split("-").map(Number);
@@ -215,21 +215,38 @@ R.calendar = () => {
     const d = `${calMonth}-${String(k).padStart(2, "0")}`; const bl = plan.plan[d] || [];
     const bySubj = {}; bl.forEach((b) => b.min && (bySubj[b.subjectId] = (bySubj[b.subjectId] || 0) + b.min));
     const exams = S.exams.filter((e) => e.date === d && subj(e.subjectId));
-    cells += `<div class="cday ${d === today() ? "today" : ""} ${d === calDay ? "sel" : ""} ${d < today() ? "past" : ""}" data-day="${d}"><span class="cnum">${k}</span>
+    const ps = subj(calPick); const picked = ps?.dates?.includes(d);
+    const pins = S.subjects.filter((x) => x.dates?.includes(d) && x !== ps);
+    cells += `<div class="cday ${d === today() ? "today" : ""} ${!ps && d === calDay ? "sel" : ""} ${d < today() ? "past" : ""} ${ps ? "picking" : ""} ${picked ? "picked" : ""}" data-day="${d}" ${picked ? `style="--pc:${ps.color}"` : ""} ${ps ? `role="button" aria-pressed="${!!picked}" aria-label="${fmtDate(d)}: ${picked ? "quitar" : "estudiar"} ${esc(ps.name)}"` : ""}><span class="cnum">${k}${picked ? ` <b class="pin">📍 ${esc(ps.name.slice(0, 10))}</b>` : ""}${pins.map((x) => `<i class="pindot" style="background:${x.color}" title="Día elegido: ${esc(x.name)}"></i>`).join("")}</span>
       ${exams.map((e) => `<span class="cexam" style="background:${subj(e.subjectId).color}">📝 ${esc(subj(e.subjectId).name)}</span>`).join("")}
       ${Object.entries(bySubj).map(([sid, min]) => `<span class="cchip"><i class="dot" style="background:${subj(sid)?.color}"></i>${esc(subj(sid)?.name.slice(0, 10))} ${min}′</span>`).join("")}</div>`;
   }
   const dayBlocks = plan.plan[calDay] || [];
   $("#view-calendar").innerHTML = `<h1>📅 Calendario de estudio</h1>
     <p class="muted">Se recalcula solo cada vez que estudias, marcas temas o cambias fechas. Reparte tu tiempo diario (${DAYS.map((d, i) => d.slice(0, 2) + " " + S.profile.dailyMin[i] + "′").join(", ")}) <a href="#" id="editTime">cambiar</a>.</p>
-    <details class="card" id="calDays" ${calDaysOpen ?? !S.subjects.some((x) => x.days?.length) ? "open" : ""}><summary><b>🗓️ Qué asignatura estudias cada día</b> <span class="muted small">${S.subjects.map((x) => esc(x.name) + ": " + daysLabel(x)).join(" · ")}</span></summary>${weekGrid()}</details>
+    <div class="card pickbar ${calPick ? "active" : ""}">
+      <b>📍 Elegir los días exactos de cada asignatura</b>
+      <p class="muted small">Elige una asignatura y toca en el calendario los días concretos en que la vas a estudiar. Esos días mandan sobre los días de la semana.</p>
+      <div class="row">${S.subjects.map((x) => `<button class="pickchip ${calPick === x.id ? "on" : ""}" data-pick="${x.id}" style="--pc:${x.color}">${dot(x)}${esc(x.name)}${x.dates?.length ? ` <span class="muted small">(${x.dates.filter((d) => d >= today()).length})</span>` : ""}</button>`).join("")}
+      ${calPick ? `<button class="primary" data-pick="">✓ Terminar</button>` : ""}</div>
+      ${calPick ? `<p class="small">Tocando días para <b>${esc(subj(calPick).name)}</b>: ${subj(calPick).dates?.filter((d) => d >= today()).length || 0} días elegidos${subj(calPick).dates?.length ? ` · <a href="#" id="pickClear">Borrar sus días exactos (volver a días de la semana)</a>` : ""}</p>` : ""}
+    </div>
+    <details class="card" id="calDays" ${calDaysOpen ? "open" : ""}><summary><b>🔁 O repetir cada semana</b> <span class="muted small">${S.subjects.map((x) => esc(x.name) + ": " + daysLabel(x)).join(" · ")}</span></summary>${weekGrid()}</details>
     <div class="row"><button id="calPrev">←</button><h2 style="margin:0;min-width:200px;text-align:center">${new Date(y, m - 1, 1).toLocaleDateString("es-ES", { month: "long", year: "numeric" })}</h2><button id="calNext">→</button><button id="calToday">Hoy</button><button id="calIcs">⬇️ Añadir plan a mi calendario (.ics)</button></div>
     <div class="cal"><div class="chead">${DAYS.map((d) => `<span>${d.slice(0, 3)}</span>`).join("")}</div><div class="cgrid">${cells}</div></div>
     <div class="card"><h2>${fmtDate(calDay, { weekday: "long", day: "numeric", month: "long" })} · ${fmtMin(dayBlocks.reduce((s, b) => s + b.min, 0))}</h2>${blockList(dayBlocks, calDay === today()) || `<p class="muted">Nada planificado.</p>`}</div>`;
   const mv = (n) => { const dt = new Date(y, m - 1 + n, 1); calMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`; R.calendar(); };
   $("#calPrev").onclick = () => mv(-1); $("#calNext").onclick = () => mv(1);
   $("#calToday").onclick = () => { calMonth = today().slice(0, 7); calDay = today(); R.calendar(); };
-  $$(".cday[data-day]").forEach((c) => (c.onclick = () => { calDay = c.dataset.day; R.calendar(); }));
+  $$(".cday[data-day]").forEach((c) => (c.onclick = () => {
+    const d = c.dataset.day; const ps = subj(calPick);
+    if (!ps) { calDay = d; return R.calendar(); }
+    if (d < today()) return toast("Ese día ya pasó");
+    const cur = ps.dates || [];
+    ps.dates = (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]).sort(); save(); R.calendar();
+  }));
+  $$("[data-pick]").forEach((b) => (b.onclick = () => { calPick = b.dataset.pick || null; if (!calPick) toast("Días guardados. El plan ya está recalculado."); R.calendar(); }));
+  $("#pickClear") && ($("#pickClear").onclick = (e) => { e.preventDefault(); const ps = subj(calPick); const old = ps.dates; ps.dates = []; save(); R.calendar(); undoToast(`Días exactos de ${ps.name} borrados`, () => { ps.dates = old; save(); R.calendar(); }); });
   $("#editTime").onclick = (e) => { e.preventDefault(); timeModal(); };
   $("#calIcs").onclick = () => exportPlanICS(plan);
 };
@@ -242,11 +259,11 @@ function toggleStudyDay(s, i) {
   if (!next.length) { toast(`Deja al menos un día para ${s.name}`); return false; }
   s.days = next.length === 7 ? [] : next; save(); return true;
 }
-const daysLabel = (s) => (!s.days?.length ? "todos los días" : s.days.map((i) => DAYS[i].toLowerCase()).join(", ").replace(/, ([^,]*)$/, " y $1"));
+const daysLabel = (s) => s.dates?.length ? `${s.dates.filter((d) => d >= today()).length} días exactos` : (!s.days?.length ? "todos los días" : s.days.map((i) => DAYS[i].toLowerCase()).join(", ").replace(/, ([^,]*)$/, " y $1"));
 function weekGrid() {
   if (!S.subjects.length) return `<p class="muted">Añade asignaturas primero.</p>`;
   return `<div class="scroll"><table class="wgrid"><thead><tr><th>Asignatura</th>${LETTERS.map((l, i) => `<th title="${DAYS[i]}">${l}</th>`).join("")}</tr></thead><tbody>
-    ${S.subjects.map((s) => `<tr><td>${dot(s)}${esc(s.name)}</td>${LETTERS.map((_, i) => `<td><input type="checkbox" data-wg="${s.id}|${i}" ${studiesOn(s, i) ? "checked" : ""} aria-label="${esc(s.name)}: ${DAYS[i]}"></td>`).join("")}</tr>`).join("")}
+    ${S.subjects.map((s) => `<tr><td>${dot(s)}${esc(s.name)}</td>${s.dates?.length ? `<td colspan="7" class="muted small">📍 ${daysLabel(s)} elegidos en el calendario</td>` : LETTERS.map((_, i) => `<td><input type="checkbox" data-wg="${s.id}|${i}" ${studiesOn(s, i) ? "checked" : ""} aria-label="${esc(s.name)}: ${DAYS[i]}"></td>`).join("")}</tr>`).join("")}
     <tr class="muted"><td>Tiempo ese día</td>${S.profile.dailyMin.map((m) => `<td>${m}′</td>`).join("")}</tr></tbody></table></div>`;
 }
 document.addEventListener("change", (e) => {
@@ -285,7 +302,7 @@ function subjectCard(s) {
   const exs = S.exams.filter((e) => e.subjectId === s.id).sort((a, b) => a.date.localeCompare(b.date));
   return `<div class="card" data-sid="${s.id}">
     <div class="row"><input type="color" value="${s.color}" data-scolor><input class="title-in" value="${esc(s.name)}" data-sname><label class="muted">min/tema <input type="number" value="${s.perTopic}" data-sper style="width:70px"></label><button class="small danger" data-sdel>Eliminar</button></div>
-    <div class="row sdays"><span class="muted">📆 Estudiar:</span>${LETTERS.map((l, i) => `<button class="daychip ${studiesOn(s, i) ? "on" : ""}" data-sday="${i}" title="${DAYS[i]}" aria-pressed="${studiesOn(s, i)}">${l}</button>`).join("")}<span class="muted small">${daysLabel(s)}</span></div>
+    <div class="row sdays"><span class="muted">📆 Estudiar:</span>${s.dates?.length ? `<span>📍 <b>${daysLabel(s)}</b>: ${s.dates.filter((d) => d >= today()).slice(0, 6).map((d) => fmtDate(d, { day: "numeric", month: "short" })).join(", ")}${s.dates.filter((d) => d >= today()).length > 6 ? "…" : ""}</span><button class="small" data-pickdays>Cambiar días</button>` : `${LETTERS.map((l, i) => `<button class="daychip ${studiesOn(s, i) ? "on" : ""}" data-sday="${i}" title="${DAYS[i]}" aria-pressed="${studiesOn(s, i)}">${l}</button>`).join("")}<span class="muted small">${daysLabel(s)}</span><button class="small primary" data-pickdays>📍 Elegir días exactos</button>`}</div>
     <h3>📝 Exámenes</h3>
     ${exs.map((e) => `<div class="row exrow" data-eid="${e.id}"><input value="${esc(e.title)}" data-etitle style="width:150px"><input type="date" value="${e.date}" data-edate><input type="time" value="${e.time || "09:00"}" data-etime>
       <button class="small" data-etopics>Temas: ${e.topicIds?.length ? e.topicIds.length : "todos"}</button>
@@ -333,6 +350,7 @@ $("#view-subjects").addEventListener("click", (e) => {
   const card = e.target.closest("[data-sid]"); if (!card || e.target.closest("[data-folder]")) return; const s = subj(card.dataset.sid); const T = e.target;
   const exId = T.closest("[data-eid]")?.dataset.eid; const tId = T.closest("[data-tid]")?.dataset.tid;
   if (T.matches("[data-sdel]") && confirm(`¿Eliminar ${s.name} con sus temas y exámenes?`)) { S.subjects = S.subjects.filter((x) => x !== s); S.exams = S.exams.filter((x) => x.subjectId !== s.id); }
+  else if (T.matches("[data-pickdays]")) { calPick = s.id; const nd = s.dates?.find((d) => d >= today()); calMonth = (nd || today()).slice(0, 7); show("calendar"); $(".pickbar")?.scrollIntoView({ block: "start" }); return; }
   else if (T.matches("[data-sday]")) { if (!toggleStudyDay(s, +T.dataset.sday)) return; }
   else if (T.matches("[data-edel]")) S.exams = S.exams.filter((x) => x.id !== exId);
   else if (T.matches("[data-tdel]")) s.topics = s.topics.filter((x) => x.id !== tId);

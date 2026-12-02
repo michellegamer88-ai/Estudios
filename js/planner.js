@@ -4,7 +4,8 @@ import { pickMethod } from "./methods.js";
 
 const round5 = (m) => Math.max(5, Math.round(m / 5) * 5);
 // Días de la semana que eliges para cada asignatura (vacío = todos)
-export const canStudy = (s, d) => !s?.days?.length || s.days.includes(weekday(d));
+// Si eliges fechas exactas en el calendario, solo se estudia esos días; si no, los días de la semana elegidos
+export const canStudy = (s, d) => (s?.dates?.length ? s.dates.includes(d) : !s?.days?.length || s.days.includes(weekday(d)));
 const allowedBetween = (s, from, to) => { let n = 0; for (let x = from; x < to; x = addDays(x, 1)) if (canStudy(s, x)) n++; return n; };
 
 export function buildPlan(horizon = 120) {
