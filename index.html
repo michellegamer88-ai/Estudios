@@ -3,171 +3,47 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Apuntia · Planificador de estudio con IA</title>
+<meta name="theme-color" content="#7c5cff">
+<title>Apuntia · Planificador de estudio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">📚 <b>Apuntia</b> <span class="badge">Todo desbloqueado · Gratis</span></div>
+  <div class="brand"><img src="icon.svg" alt="" width="28" height="28"> <b>Apuntia</b> <span class="badge">Todo gratis</span></div>
   <nav id="nav">
-    <button data-view="dashboard" class="active">Inicio</button>
-    <button data-view="exams">Exámenes</button>
-    <button data-view="ocr">Temario por foto</button>
-    <button data-view="notes">Apuntes IA</button>
-    <button data-view="flash">Flashcards</button>
-    <button data-view="quiz">Tests</button>
-    <button data-view="timer">Pomodoro</button>
-    <button data-view="progress">Progreso</button>
-    <button data-view="settings">Ajustes</button>
+    <button data-view="dashboard" class="active">🏠 Hoy</button>
+    <button data-view="calendar">📅 Calendario</button>
+    <button data-view="subjects">📚 Asignaturas</button>
+    <button data-view="notes">📄 Apuntes</button>
+    <button data-view="flash">🃏 Flashcards</button>
+    <button data-view="tests">📝 Tests y simulacros</button>
+    <button data-view="timer">🍅 Pomodoro</button>
+    <button data-view="methods">🧭 Métodos</button>
+    <button data-view="progress">📈 Progreso</button>
+    <button data-view="settings">⚙️ Perfil</button>
   </nav>
 </header>
 
+<div id="alarmBar" hidden>⏰ ¡Tiempo! <button id="alarmStop">Parar alarma</button></div>
+
 <main>
-  <!-- DASHBOARD -->
-  <section id="view-dashboard" class="view active">
-    <h1>Tu plan de hoy</h1>
-    <div class="stats" id="stats"></div>
-    <div class="card"><h2>➡️ Siguiente paso</h2><div id="nextStep"></div></div>
-    <h2>¿Llegas a tus exámenes?</h2>
-    <div id="forecast" class="grid"></div>
-    <div class="card"><h2>📅 Plan de los próximos 7 días</h2><div id="weekPlan"></div></div>
-  </section>
-
-  <!-- EXAMS -->
-  <section id="view-exams" class="view">
-    <h1>Exámenes y temario</h1>
-    <form id="examForm" class="card row">
-      <input name="name" placeholder="Asignatura / examen (p. ej. Historia, Selectividad)" required>
-      <input name="date" type="date" required>
-      <input name="daily" type="number" min="5" step="5" value="60" title="Minutos al día" placeholder="min/día">
-      <input name="perTopic" type="number" min="5" step="5" value="45" title="Minutos estimados por tema" placeholder="min/tema">
-      <button class="primary">Añadir examen</button>
-    </form>
-    <div id="examList"></div>
-  </section>
-
-  <!-- OCR -->
-  <section id="view-ocr" class="view">
-    <h1>Temario desde una foto del índice</h1>
-    <div class="card">
-      <p>Sube una foto del índice del libro o del temario. Se reconoce el texto en tu navegador y se convierte en una lista de temas editable.</p>
-      <input type="file" id="ocrFile" accept="image/*">
-      <div id="ocrStatus" class="muted"></div>
-      <img id="ocrPreview" alt="" hidden>
-    </div>
-    <div class="card">
-      <h2>Temas detectados (uno por línea, edítalos)</h2>
-      <textarea id="ocrTopics" rows="12" placeholder="Tema 1. ..."></textarea>
-      <div class="row">
-        <select id="ocrExam"></select>
-        <button class="primary" id="ocrAdd">Añadir temas al examen</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- NOTES -->
-  <section id="view-notes" class="view">
-    <h1>Convierte tus apuntes</h1>
-    <div class="card">
-      <div class="row">
-        <input id="noteTitle" placeholder="Título de los apuntes">
-        <select id="noteExam" title="Asignatura"></select>
-        <input type="file" id="noteFile" accept=".txt,.md,.pdf,image/*">
-      </div>
-      <textarea id="noteText" rows="12" placeholder="Pega aquí tus apuntes, o sube un PDF / TXT / foto…"></textarea>
-      <div class="row">
-        <button data-gen="summary" class="primary">📝 Resumen</button>
-        <button data-gen="outline" class="primary">🗂️ Esquema</button>
-        <button data-gen="flashcards" class="primary">🃏 Flashcards</button>
-        <button data-gen="quiz" class="primary">❓ Test</button>
-        <button data-gen="all">✨ Todo</button>
-        <span id="genMode" class="muted"></span>
-      </div>
-    </div>
-    <div id="genOut"></div>
-    <h2>Apuntes guardados</h2>
-    <div id="savedNotes"></div>
-  </section>
-
-  <!-- FLASHCARDS -->
-  <section id="view-flash" class="view">
-    <h1>Flashcards con repaso espaciado</h1>
-    <div class="row card">
-      <select id="deckSel"></select>
-      <button id="deckNew">Nuevo mazo</button>
-      <span class="muted" id="deckInfo"></span>
-    </div>
-    <div id="flashArea"></div>
-    <details class="card"><summary>Añadir / editar tarjetas</summary>
-      <form id="cardForm" class="row">
-        <input name="q" placeholder="Pregunta" required>
-        <input name="a" placeholder="Respuesta" required>
-        <button class="primary">Añadir</button>
-      </form>
-      <div id="cardList"></div>
-    </details>
-  </section>
-
-  <!-- QUIZ -->
-  <section id="view-quiz" class="view">
-    <h1>Tests de práctica</h1>
-    <div class="row card"><select id="quizSel"></select><button class="primary" id="quizStart">Empezar</button></div>
-    <div id="quizArea"></div>
-    <div class="card"><h2>Historial</h2><div id="quizHist"></div></div>
-  </section>
-
-  <!-- TIMER -->
-  <section id="view-timer" class="view">
-    <h1>Pomodoro</h1>
-    <div class="card center">
-      <div class="row center">
-        <select id="timerExam"></select><select id="timerTopic"></select>
-      </div>
-      <div id="clock">25:00</div>
-      <div class="row center">
-        <button data-min="25" class="tbtn">25 min</button>
-        <button data-min="50" class="tbtn">50 min</button>
-        <button data-min="5" class="tbtn">Descanso 5</button>
-        <button id="timerGo" class="primary">▶ Empezar</button>
-        <button id="timerStop">■ Parar y guardar</button>
-      </div>
-      <p class="muted">Al terminar, el tiempo se registra en tu ritmo de estudio.</p>
-    </div>
-    <form id="manualLog" class="card row">
-      <b>Registrar estudio manual:</b>
-      <input name="min" type="number" min="1" placeholder="minutos" required>
-      <button>Guardar</button>
-    </form>
-  </section>
-
-  <!-- PROGRESS -->
-  <section id="view-progress" class="view">
-    <h1>Progreso</h1>
-    <div class="card"><h2>🔥 Tus días de estudio</h2><div id="heatmap"></div><div class="muted" id="heatInfo"></div></div>
-    <div class="card"><h2>⏱️ Tiempo por asignatura</h2><div id="perSubject"></div></div>
-  </section>
-
-  <!-- SETTINGS -->
-  <section id="view-settings" class="view">
-    <h1>Ajustes</h1>
-    <div class="card">
-      <h2>IA avanzada (opcional)</h2>
-      <p>Apuntia funciona sin conexión con su motor propio. Si quieres resultados de mayor calidad, pega una clave de la API de Claude (se guarda solo en este navegador).</p>
-      <input id="apiKey" type="password" placeholder="sk-ant-...">
-      <button class="primary" id="saveKey">Guardar clave</button>
-      <button id="clearKey">Borrar clave</button>
-    </div>
-    <div class="card">
-      <h2>Copia de seguridad</h2>
-      <button id="exportBtn">⬇️ Exportar datos</button>
-      <label class="btn">⬆️ Importar <input type="file" id="importFile" accept=".json" hidden></label>
-      <button id="resetBtn" class="danger">Borrar todo</button>
-    </div>
-  </section>
+  <section id="view-dashboard" class="view active"></section>
+  <section id="view-calendar" class="view"></section>
+  <section id="view-subjects" class="view"></section>
+  <section id="view-notes" class="view"></section>
+  <section id="view-flash" class="view"></section>
+  <section id="view-tests" class="view"></section>
+  <section id="view-timer" class="view"><h1>🍅 Pomodoro</h1><div id="pomoArea"></div></section>
+  <section id="view-methods" class="view"></section>
+  <section id="view-progress" class="view"></section>
+  <section id="view-settings" class="view"></section>
 </main>
 
-<div id="modal" hidden><div class="modal-box"><button class="close" id="modalClose">✕</button><div id="modalBody"></div></div></div>
+<div id="modal" hidden><div class="modal-box"><button class="close" id="modalClose" aria-label="Cerrar">✕</button><div id="modalBody"></div></div></div>
 <div id="toast"></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -1,28 +1,26 @@
 # Apuntia · Planificador de estudio con IA
 
-Web app gratuita, sin registro, con todas las funciones desbloqueadas. Los datos se guardan en tu navegador (localStorage).
+Web app gratuita y sin registro en servidores: tu perfil y tus datos se guardan en tu dispositivo. Se puede instalar como app (PWA) y funciona sin conexión.
 
 ## Funciones
-- **Exámenes y temario**: fecha, minutos al día, minutos por tema, estado de cada tema y cuánto puntúa.
-- **¿Llegas al examen?**: compara tu ritmo real (últimos 14 días) con lo que te falta y te dice si llegas, vas justo o no llegas, y cuántos min/día necesitas.
-- **Siguiente paso** y **plan de 7 días** automáticos.
-- **⚡ Plan en 1 minuto**: plan de supervivencia hora a hora hasta el examen (lo que más puntúa primero, descansos, examen de prueba y dormir).
-- **🧠 Explícalo de memoria**: el *Profe Exigente* corrige tu explicación: % de dominio, “Bien explicado”, “Te has dejado” y “Has confundido”.
-- **🎯 ¿Qué nota sacarías HOY?** y cuántos puntos subes repasando cada apartado.
-- **📝 Examen de prueba** con las preguntas de tus apuntes.
-- **Temario desde una foto del índice** (OCR en el navegador).
-- **Apuntes → resumen, esquema, flashcards y test** (pega texto o sube PDF / TXT / foto).
-- **Flashcards con repaso espaciado**, **tests**, **Pomodoro** que registra el tiempo y **progreso** con mapa de días de estudio.
-- Exportar / importar copia de seguridad.
+- **Registro guiado**: tus datos y tu centro de estudios; asignaturas con el nombre que quieras y sus fechas de examen; tiempo disponible cada día; **test de estilo de aprendizaje** (visual, auditivo, lectura/escritura, kinestésico + hábitos); elección de métodos.
+- **18 métodos de estudio explicados** (Pomodoro, repetición espaciada, recuerdo activo, Feynman, blurting, flashcards/Leitner, simulacros, práctica intercalada, mapas mentales, codificación dual, Cornell, EPL2R/SQ3R, resúmenes, explicar en voz alta, audio, palacio de la memoria, mnemotecnia, aprender haciendo). Te recomienda los tuyos según el test.
+- **Calendario automático**: reparte el tiempo de cada día entre asignaturas y temas según la cercanía de cada examen, lo que falta y lo que más puntúa. Añade repasos espaciados, simulacro el día antes, el método para cada sesión y **qué apuntes estudiar**. Se puede exportar a tu calendario (.ics).
+- **Subir apuntes** (PDF, fotos, texto): se dividen solos por temas y se asocian a los de la asignatura.
+- **Resumen, esquema, flashcards y test** a partir de los apuntes.
+- **Flashcards con repetición espaciada**, creadas desde los apuntes o de toda la asignatura.
+- **😈 Profe Implacable**: profe ficticio que revisa lo que has estudiado y te dice, sin anestesia, si aprobarías.
+- **🎓 Simulacro de examen real**: test + desarrollo, cronometrado, con fallos que restan opcionales, corrección y nota.
+- **🧠 Explícalo de memoria**, **🎯 nota estimada hoy**, **⚡ plan de supervivencia hora a hora**.
+- **🍅 Pomodoro persistente**: sigue contando aunque cierres la web o apagues la pantalla; alarma con sonido, vibración y notificación; botón para crear una alarma en el calendario del dispositivo.
+- **🔎 Exámenes antiguos** de tu centro: búsquedas preparadas, búsqueda automática con IA y subida de exámenes para tus simulacros.
+- **Progreso**: mapa de días de estudio, tiempo por asignatura y por método, historial de simulacros.
 
 ## IA
-Funciona sin conexión con un motor propio. Opcionalmente puedes pegar en *Ajustes* una clave de la API de Claude para obtener resúmenes, tests y correcciones de mayor calidad (la clave solo se guarda en tu navegador).
+Funciona gratis con un motor local. Opcionalmente, con una clave de la API de Claude (en Perfil) mejora resúmenes, tests, exámenes y correcciones, y busca exámenes en internet. La clave solo se guarda en tu navegador.
 
 ## Uso
-Abre `index.html` con un servidor estático, por ejemplo:
-
 ```
 python3 -m http.server 8000
 ```
-
-y entra en http://localhost:8000. También se puede publicar tal cual en GitHub Pages, Netlify o Hostinger.
+Abre http://localhost:8000. Para tenerla en internet, sube la carpeta tal cual a GitHub Pages, Netlify o Hostinger (necesita HTTPS para notificaciones e instalación).
