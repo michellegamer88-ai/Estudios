@@ -85,7 +85,8 @@ function onboarding(step = 0) {
     <div id="wSubjects">${S.subjects.map((s) => wizSubjectRow(s)).join("")}</div>
     <form id="wAddSubj" class="row"><input name="n" placeholder="Nueva asignatura (p. ej. Biología, Derecho Civil II)" style="flex:1" required><button>+ Añadir asignatura</button></form>`;
   if (step === 3) body = `<h2>¿Cuánto tiempo puedes estudiar cada día?</h2><p class="muted">El calendario repartirá este tiempo entre tus asignaturas.</p>
-    <div class="days">${DAYS.map((d, i) => `<label>${d}<input type="number" min="0" step="15" data-day="${i}" value="${p.dailyMin[i]}"> min</label>`).join("")}</div>`;
+    <div class="days">${DAYS.map((d, i) => `<label>${d}<input type="number" min="0" step="15" data-day="${i}" value="${p.dailyMin[i]}"> min</label>`).join("")}</div>
+    <h2>¿Qué días quieres estudiar cada asignatura?</h2><p class="muted">Marca los días. El calendario solo pondrá cada asignatura en los días que elijas.</p>${weekGrid()}`;
   if (step === 4) body = `<h2>Test: ¿cómo aprendes mejor?</h2><p class="muted">Responde con sinceridad, no hay respuestas buenas o malas.</p>
     ${TEST.map((q, i) => `<div class="tq"><b>${i + 1}. ${esc(q.q)}</b>${q.o.map((o, k) => `<label class="topt"><input type="radio" name="q${i}" value="${k}" ${wiz.answers[i] === k ? "checked" : ""}> ${esc(o[0])}</label>`).join("")}</div>`).join("")}`;
   if (step === 5) {
@@ -196,7 +197,7 @@ function examCard(ex, plan) {
     <div class="muted">${fmtDate(ex.date)} · faltan ${f.daysLeft} días · ${examTopics(ex).length} temas</div>
     <div class="bar"><i style="width:${pct(f.done)};background:${s.color}"></i></div>
     <div class="muted">${pct(f.done)} estudiado · nota estimada hoy <b>${g.grade.toFixed(1)}</b></div>
-    ${f.left ? `<div class="muted">⚠️ Faltan ${fmtMin(f.left)} sin hueco en tu calendario: ${esc(f.leftTopics.slice(0, 3).join(", "))}${f.leftTopics.length > 3 ? "…" : ""}. Necesitas +${f.extraPerDay} min/día.</div>` : ""}
+    ${f.left ? `<div class="muted">⚠️ Faltan ${fmtMin(f.left)} sin hueco en tu calendario: ${esc(f.leftTopics.slice(0, 3).join(", "))}${f.leftTopics.length > 3 ? "…" : ""}. Necesitas +${f.extraPerDay} min/día${s.days?.length ? ` o más días para ${esc(s.name)} (ahora: ${daysLabel(s)})` : ""}.</div>` : ""}
     <div class="tools"><button class="small danger" data-act="verdict:${ex.id}">😈 Profe Implacable</button><button class="small" data-act="mock:${ex.id}">📝 Simulacro real</button><button class="small" data-act="grade:${ex.id}">🎯 Nota hoy</button><button class="small" data-act="plan1:${ex.id}">⚡ Plan 1 min</button></div>
   </div>`;
 }
@@ -204,7 +205,8 @@ function examCard(ex, plan) {
 // =====================================================================
 // CALENDARIO
 // =====================================================================
-let calMonth = today().slice(0, 7), calDay = today();
+let calMonth = today().slice(0, 7), calDay = today(), calDaysOpen = null;
+document.addEventListener("toggle", (e) => { if (e.target.id === "calDays") calDaysOpen = e.target.open; }, true);
 R.calendar = () => {
   const plan = buildPlan(); const [y, m] = calMonth.split("-").map(Number);
   const first = `${calMonth}-01`; const startPad = weekday(first); const nDays = new Date(y, m, 0).getDate();
@@ -220,6 +222,7 @@ R.calendar = () => {
   const dayBlocks = plan.plan[calDay] || [];
   $("#view-calendar").innerHTML = `<h1>📅 Calendario de estudio</h1>
     <p class="muted">Se recalcula solo cada vez que estudias, marcas temas o cambias fechas. Reparte tu tiempo diario (${DAYS.map((d, i) => d.slice(0, 2) + " " + S.profile.dailyMin[i] + "′").join(", ")}) <a href="#" id="editTime">cambiar</a>.</p>
+    <details class="card" id="calDays" ${calDaysOpen ?? !S.subjects.some((x) => x.days?.length) ? "open" : ""}><summary><b>🗓️ Qué asignatura estudias cada día</b> <span class="muted small">${S.subjects.map((x) => esc(x.name) + ": " + daysLabel(x)).join(" · ")}</span></summary>${weekGrid()}</details>
     <div class="row"><button id="calPrev">←</button><h2 style="margin:0;min-width:200px;text-align:center">${new Date(y, m - 1, 1).toLocaleDateString("es-ES", { month: "long", year: "numeric" })}</h2><button id="calNext">→</button><button id="calToday">Hoy</button><button id="calIcs">⬇️ Añadir plan a mi calendario (.ics)</button></div>
     <div class="cal"><div class="chead">${DAYS.map((d) => `<span>${d.slice(0, 3)}</span>`).join("")}</div><div class="cgrid">${cells}</div></div>
     <div class="card"><h2>${fmtDate(calDay, { weekday: "long", day: "numeric", month: "long" })} · ${fmtMin(dayBlocks.reduce((s, b) => s + b.min, 0))}</h2>${blockList(dayBlocks, calDay === today()) || `<p class="muted">Nada planificado.</p>`}</div>`;
@@ -230,8 +233,30 @@ R.calendar = () => {
   $("#editTime").onclick = (e) => { e.preventDefault(); timeModal(); };
   $("#calIcs").onclick = () => exportPlanICS(plan);
 };
+// ---------- Qué asignatura estudiar cada día de la semana ----------
+const LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
+const studiesOn = (s, i) => !s.days?.length || s.days.includes(i);
+function toggleStudyDay(s, i) {
+  const cur = [0, 1, 2, 3, 4, 5, 6].filter((k) => studiesOn(s, k));
+  const next = cur.includes(i) ? cur.filter((k) => k !== i) : [...cur, i].sort((a, b) => a - b);
+  if (!next.length) { toast(`Deja al menos un día para ${s.name}`); return false; }
+  s.days = next.length === 7 ? [] : next; save(); return true;
+}
+const daysLabel = (s) => (!s.days?.length ? "todos los días" : s.days.map((i) => DAYS[i].toLowerCase()).join(", ").replace(/, ([^,]*)$/, " y $1"));
+function weekGrid() {
+  if (!S.subjects.length) return `<p class="muted">Añade asignaturas primero.</p>`;
+  return `<div class="scroll"><table class="wgrid"><thead><tr><th>Asignatura</th>${LETTERS.map((l, i) => `<th title="${DAYS[i]}">${l}</th>`).join("")}</tr></thead><tbody>
+    ${S.subjects.map((s) => `<tr><td>${dot(s)}${esc(s.name)}</td>${LETTERS.map((_, i) => `<td><input type="checkbox" data-wg="${s.id}|${i}" ${studiesOn(s, i) ? "checked" : ""} aria-label="${esc(s.name)}: ${DAYS[i]}"></td>`).join("")}</tr>`).join("")}
+    <tr class="muted"><td>Tiempo ese día</td>${S.profile.dailyMin.map((m) => `<td>${m}′</td>`).join("")}</tr></tbody></table></div>`;
+}
+document.addEventListener("change", (e) => {
+  const v = e.target.dataset?.wg; if (!v) return; const [sid, i] = v.split("|");
+  if (!toggleStudyDay(subj(sid), +i)) { e.target.checked = true; return; }
+  if (current === "calendar" && $("#modal").hidden) R.calendar();
+});
+
 function timeModal() {
-  modal(`<h2>Tiempo de estudio por día</h2><div class="days">${DAYS.map((d, i) => `<label>${d}<input type="number" min="0" step="15" data-day="${i}" value="${S.profile.dailyMin[i]}"> min</label>`).join("")}</div><button class="primary" id="tSave">Guardar</button>`);
+  modal(`<h2>Tiempo de estudio por día</h2><div class="days">${DAYS.map((d, i) => `<label>${d}<input type="number" min="0" step="15" data-day="${i}" value="${S.profile.dailyMin[i]}"> min</label>`).join("")}</div><h3>Qué asignatura cada día</h3>${weekGrid()}<button class="primary" id="tSave">Guardar</button>`);
   $("#tSave").onclick = () => { $$("[data-day]").forEach((i) => (S.profile.dailyMin[+i.dataset.day] = Math.max(0, +i.value || 0))); save(); closeModal(); };
 }
 function exportPlanICS(plan) {
@@ -260,6 +285,7 @@ function subjectCard(s) {
   const exs = S.exams.filter((e) => e.subjectId === s.id).sort((a, b) => a.date.localeCompare(b.date));
   return `<div class="card" data-sid="${s.id}">
     <div class="row"><input type="color" value="${s.color}" data-scolor><input class="title-in" value="${esc(s.name)}" data-sname><label class="muted">min/tema <input type="number" value="${s.perTopic}" data-sper style="width:70px"></label><button class="small danger" data-sdel>Eliminar</button></div>
+    <div class="row sdays"><span class="muted">📆 Estudiar:</span>${LETTERS.map((l, i) => `<button class="daychip ${studiesOn(s, i) ? "on" : ""}" data-sday="${i}" title="${DAYS[i]}" aria-pressed="${studiesOn(s, i)}">${l}</button>`).join("")}<span class="muted small">${daysLabel(s)}</span></div>
     <h3>📝 Exámenes</h3>
     ${exs.map((e) => `<div class="row exrow" data-eid="${e.id}"><input value="${esc(e.title)}" data-etitle style="width:150px"><input type="date" value="${e.date}" data-edate><input type="time" value="${e.time || "09:00"}" data-etime>
       <button class="small" data-etopics>Temas: ${e.topicIds?.length ? e.topicIds.length : "todos"}</button>
@@ -307,6 +333,7 @@ $("#view-subjects").addEventListener("click", (e) => {
   const card = e.target.closest("[data-sid]"); if (!card || e.target.closest("[data-folder]")) return; const s = subj(card.dataset.sid); const T = e.target;
   const exId = T.closest("[data-eid]")?.dataset.eid; const tId = T.closest("[data-tid]")?.dataset.tid;
   if (T.matches("[data-sdel]") && confirm(`¿Eliminar ${s.name} con sus temas y exámenes?`)) { S.subjects = S.subjects.filter((x) => x !== s); S.exams = S.exams.filter((x) => x.subjectId !== s.id); }
+  else if (T.matches("[data-sday]")) { if (!toggleStudyDay(s, +T.dataset.sday)) return; }
   else if (T.matches("[data-edel]")) S.exams = S.exams.filter((x) => x.id !== exId);
   else if (T.matches("[data-tdel]")) s.topics = s.topics.filter((x) => x.id !== tId);
   else if (T.matches("[data-addexam]")) { const d = $("[data-newdate]", card).value; if (!validDate(d)) return toast("Elige una fecha de examen completa y válida"); S.exams.push({ id: uid(), subjectId: s.id, title: $("[data-newtitle]", card).value || "Examen", date: d, time: "09:00", topicIds: [] }); }

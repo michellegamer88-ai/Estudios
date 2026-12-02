@@ -3,6 +3,9 @@ import { S, subj, examTopics, topicMastery, upcomingExams, notesForTopic, today,
 import { pickMethod } from "./methods.js";
 
 const round5 = (m) => Math.max(5, Math.round(m / 5) * 5);
+// Días de la semana que eliges para cada asignatura (vacío = todos)
+export const canStudy = (s, d) => !s?.days?.length || s.days.includes(weekday(d));
+const allowedBetween = (s, from, to) => { let n = 0; for (let x = from; x < to; x = addDays(x, 1)) if (canStudy(s, x)) n++; return n; };
 
 export function buildPlan(horizon = 120) {
   const start = today(); const exams = upcomingExams();
@@ -25,6 +28,9 @@ export function buildPlan(horizon = 120) {
   }
   const reviews = {}; // día -> [{ex, t}]
   const addBlock = (day, b) => (plan[day] ||= []).push(b);
+  // Día del simulacro: el último día permitido antes del examen
+  for (const w of work.values()) { w.prep = null; for (let x = addDays(w.ex.date, -1); x >= start; x = addDays(x, -1)) if (canStudy(w.s, x)) { w.prep = x; break; } }
+  const nextAllowed = (s, from, before) => { for (let x = from; x < before; x = addDays(x, 1)) if (canStudy(s, x)) return x; return null; };
 
   let seed = 0;
   for (let d = start; d <= lastDay && daysBetween(start, d) < horizon; d = addDays(d, 1)) {
@@ -35,17 +41,17 @@ export function buildPlan(horizon = 120) {
     for (const w of [...work.values()].filter((w) => w.ex.date === d)) addBlock(d, { kind: "examday", subjectId: w.s.id, examId: w.ex.id, min: 0, label: `📝 Examen: ${w.s.name}${w.ex.title && w.ex.title !== "Examen" ? " · " + w.ex.title : ""}` });
     if (cap <= 0) continue;
     // Día anterior: simulacro
-    for (const w of active.filter((w) => daysBetween(d, w.ex.date) === 1)) {
+    for (const w of active.filter((w) => w.prep === d)) {
       const min = Math.min(cap, 45); cap -= min;
       addBlock(d, { kind: "exam", subjectId: w.s.id, examId: w.ex.id, min, method: "practice", label: `Simulacro de examen de ${w.s.name} y repaso de fallos` });
     }
     // Repasos espaciados que tocan hoy
-    for (const r of (reviews[d] || []).filter((r) => r.ex.date > d).slice(0, 4)) {
+    for (const r of (reviews[d] || []).filter((r) => r.ex.date > d && canStudy(r.s, d)).slice(0, 4)) {
       if (cap < 10) break; const min = 15; cap -= min;
       addBlock(d, { kind: "spaced", subjectId: r.s.id, examId: r.ex.id, topicId: r.t.id, min, method: "flashcards", label: `Repaso espaciado: ${r.t.title}` });
     }
     // Reparto del resto según urgencia (trabajo pendiente / días que quedan)
-    const urg = active.map((w) => ({ w, u: w.remaining() / Math.max(1, daysBetween(d, w.ex.date) - 1) })).filter((x) => x.u > 0);
+    const urg = active.filter((w) => canStudy(w.s, d)).map((w) => ({ w, u: w.remaining() / Math.max(1, allowedBetween(w.s, d, w.ex.date) - (w.prep && w.prep > d ? 1 : 0)) })).filter((x) => x.u > 0);
     const su = urg.reduce((a, x) => a + x.u, 0);
     if (!su) continue;
     let alloc = urg.map((x) => ({ w: x.w, min: Math.min(x.w.remaining(), Math.max(20, round5((cap * x.u) / su))) }));
@@ -62,13 +68,13 @@ export function buildPlan(horizon = 120) {
         it.need -= take; left -= take;
         if (finishes) {
           w.items.shift();
-          if (useSpaced) [1, 3, 7].forEach((k) => { const rd = addDays(d, k); if (rd < w.ex.date) (reviews[rd] ||= []).push({ ex: w.ex, s: w.s, t: it.t }); });
+          if (useSpaced) [1, 3, 7].forEach((k) => { const rd = nextAllowed(w.s, addDays(d, k), w.ex.date); if (rd) (reviews[rd] ||= []).push({ ex: w.ex, s: w.s, t: it.t }); });
         }
       }
     }
   }
   for (const [id, w] of work) {
-    const left = w.remaining(); const days = Math.max(1, daysBetween(start, w.ex.date));
+    const left = w.remaining(); const days = Math.max(1, allowedBetween(w.s, start, w.ex.date));
     result.exams[id] = { left, leftTopics: w.items.map((x) => x.t.title), extraPerDay: Math.ceil(left / days) };
   }
   return result;

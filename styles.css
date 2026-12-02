@@ -209,3 +209,10 @@ input[type=color]{width:44px;height:38px;padding:2px;cursor:pointer}
 #undo.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #undo button{background:var(--accent);border:0;color:#fff;font-weight:700}
 @media (max-width:760px){#undo{bottom:110px}}
+.sdays{margin:6px 0 2px;gap:6px}
+.daychip{width:38px;height:38px;padding:0;border-radius:50%;font-weight:700;background:var(--panel2);color:var(--muted)}
+.daychip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.wgrid{min-width:420px}.wgrid th,.wgrid td{text-align:center;padding:8px 4px}.wgrid th:first-child,.wgrid td:first-child{text-align:left}
+.wgrid input{width:22px;height:22px;accent-color:var(--accent);cursor:pointer}
+details.card>summary{cursor:pointer}
+.scroll{overflow-x:auto}
