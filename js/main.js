@@ -258,7 +258,6 @@ R.subjects = () => {
 };
 function subjectCard(s) {
   const exs = S.exams.filter((e) => e.subjectId === s.id).sort((a, b) => a.date.localeCompare(b.date));
-  const nNotes = S.notes.filter((n) => n.subjectId === s.id).length;
   return `<div class="card" data-sid="${s.id}">
     <div class="row"><input type="color" value="${s.color}" data-scolor><input class="title-in" value="${esc(s.name)}" data-sname><label class="muted">min/tema <input type="number" value="${s.perTopic}" data-sper style="width:70px"></label><button class="small danger" data-sdel>Eliminar</button></div>
     <h3>📝 Exámenes</h3>
@@ -273,11 +272,12 @@ function subjectCard(s) {
       <select data-weight title="¿Cuánto puntúa?">${["Puntúa poco", "Puntúa normal", "Puntúa mucho"].map((x, i) => `<option value="${i + 1}" ${(t.weight || 2) === i + 1 ? "selected" : ""}>${x}</option>`).join("")}</select>
       <button class="small" data-explain="${s.id}|${t.id}">🧠</button><button class="small" data-tdel>✕</button></div>`).join("")}
     <form class="row" data-addtopic style="margin-top:8px"><input name="t" placeholder="Nuevo tema (o pega varios, uno por línea)" style="flex:1" required><button>+ Tema</button></form>
-    <div class="tools"><button class="small" data-ocr>📷 Temas desde foto del índice</button><button class="small" data-upload>📄 Subir apuntes (${nNotes})</button><button class="small" data-sflash>🃏 Flashcards de la asignatura</button><button class="small" data-past>🔎 Exámenes antiguos</button></div>
+    ${folderHTML(s.id, true)}
+    <div class="tools"><button class="small" data-ocr>📷 Temas desde foto del índice</button><button class="small" data-sflash>🃏 Flashcards de la asignatura</button><button class="small" data-past>🔎 Exámenes antiguos</button></div>
   </div>`;
 }
 $("#view-subjects").addEventListener("change", (e) => {
-  const card = e.target.closest("[data-sid]"); if (!card || e.target.closest("[data-addtopic]") || e.target.matches("[data-newdate],[data-newtitle]")) return;
+  const card = e.target.closest("[data-sid]"); if (!card || e.target.closest("[data-folder]") || e.target.closest("[data-addtopic]") || e.target.matches("[data-newdate],[data-newtitle]")) return;
   const s = subj(card.dataset.sid); const ex = S.exams.find((x) => x.id === e.target.closest("[data-eid]")?.dataset.eid); const t = s.topics.find((x) => x.id === e.target.closest("[data-tid]")?.dataset.tid);
   const v = e.target.value;
   if (e.target.matches("[data-scolor]")) s.color = v; if (e.target.matches("[data-sname]")) s.name = v.trim() || s.name; if (e.target.matches("[data-sper]")) s.perTopic = +v || 45;
@@ -287,7 +287,7 @@ $("#view-subjects").addEventListener("change", (e) => {
   save(); R.subjects();
 });
 $("#view-subjects").addEventListener("click", (e) => {
-  const card = e.target.closest("[data-sid]"); if (!card) return; const s = subj(card.dataset.sid); const T = e.target;
+  const card = e.target.closest("[data-sid]"); if (!card || e.target.closest("[data-folder]")) return; const s = subj(card.dataset.sid); const T = e.target;
   const exId = T.closest("[data-eid]")?.dataset.eid; const tId = T.closest("[data-tid]")?.dataset.tid;
   if (T.matches("[data-sdel]") && confirm(`¿Eliminar ${s.name} con sus temas y exámenes?`)) { S.subjects = S.subjects.filter((x) => x !== s); S.exams = S.exams.filter((x) => x.subjectId !== s.id); }
   else if (T.matches("[data-edel]")) S.exams = S.exams.filter((x) => x.id !== exId);
@@ -295,7 +295,6 @@ $("#view-subjects").addEventListener("click", (e) => {
   else if (T.matches("[data-addexam]")) { const d = $("[data-newdate]", card).value; if (!d) return toast("Elige la fecha del examen"); S.exams.push({ id: uid(), subjectId: s.id, title: $("[data-newtitle]", card).value || "Examen", date: d, time: "09:00", topicIds: [] }); }
   else if (T.matches("[data-etopics]")) return examTopicsModal(S.exams.find((x) => x.id === exId));
   else if (T.matches("[data-ocr]")) return ocrModal(s);
-  else if (T.matches("[data-upload]")) { show("notes"); $("#nSubj").value = s.id; return; }
   else if (T.matches("[data-sflash]")) return deckFromSubject(s);
   else if (T.matches("[data-past]")) return pastExamsModal(s);
   else return;
@@ -375,23 +374,19 @@ R.notes = () => {
         <div id="gSt" class="muted small">El documento debe estar compartido como “Cualquier persona con el enlace”.</div></div>
       <details><summary>…o pega el texto</summary><input id="nTitle" placeholder="Título"><textarea id="nText" rows="8" placeholder="Pega aquí tus apuntes"></textarea><button class="primary" id="nPaste">Guardar apuntes</button></details>
     </div>
-    ${groups.map((g) => `<h2>${g.s ? dot(g.s) + esc(g.s.name) : "Sin asignatura"}</h2>${g.notes.map(noteRow).join("")}`).join("") || `<p class="muted">Aún no hay apuntes.</p>`}`;
+    <h2>📁 Carpetas</h2><p class="muted">Cada asignatura tiene su carpeta. Marca varios apuntes para eliminarlos o moverlos de golpe.</p>
+    ${groups.map((g) => folderHTML(g.s ? g.s.id : "none")).join("") || `<p class="muted">Aún no hay apuntes.</p>`}`;
   $("#nSubj").onchange = (e) => (nState.subjectId = e.target.value);
   $("#nFiles").onchange = async (e) => {
-    const files = [...e.target.files]; if (!files.length) return; const sid = $("#nSubj").value || null; let added = 0;
-    for (const f of files) {
-      $("#nSt").textContent = `Leyendo ${f.name}…`;
-      try { added += ingestNotes(f.name.replace(/\.[^.]+$/, ""), await fileText(f, (m) => ($("#nSt").textContent = `${f.name}: ${m}`)), sid, $("#nSplit").checked); }
-      catch (err) { toast(`Error con ${f.name}: ${err.message}`); }
-    }
-    save(); toast(`${added} apuntes guardados`); R.notes();
+    const files = [...e.target.files]; if (!files.length) return; const sid = $("#nSubj").value || null;
+    const added = await uploadFiles(files, sid, $("#nSplit").checked, $("#nSt")); goToFolder(sid, added);
   };
   $("#gGo").onclick = async () => {
     const url = $("#gUrl").value.trim(); if (!parseGoogleLink(url)) return ($("#gSt").innerHTML = "⚠️ Pega un enlace de Google Docs o Presentaciones (docs.google.com/document/… o /presentation/…).");
     $("#gSt").textContent = "Importando…"; $("#gGo").disabled = true;
     try {
       const { text, title } = await fetchGoogleDoc(url);
-      const n = ingestNotes(title, text, $("#nSubj").value || null, $("#nSplit").checked); save(); toast(`${n} apuntes importados de Google`); R.notes();
+      const sid = $("#nSubj").value || null; const n = ingestNotes(title, text, sid, $("#nSplit").checked); save(); goToFolder(sid, n);
     } catch (err) {
       $("#gGo").disabled = false;
       $("#gSt").innerHTML = `⚠️ Google no ha dejado leerlo directamente (${esc(err.message)}). Hazlo así, funciona siempre:<br>
@@ -400,7 +395,7 @@ R.notes = () => {
         Otra opción: <b>Archivo → Compartir → Publicar en la Web</b>, copia ese enlace y pégalo aquí.`;
     }
   };
-  $("#nPaste").onclick = () => { const t = $("#nText").value.trim(); if (t.length < 30) return toast("Pega más texto"); ingestNotes($("#nTitle").value.trim() || "Apuntes " + fmtDate(today()), t, $("#nSubj").value || null, $("#nSplit").checked); save(); R.notes(); };
+  $("#nPaste").onclick = () => { const t = $("#nText").value.trim(); if (t.length < 30) return toast("Pega más texto"); const sid = $("#nSubj").value || null; const n = ingestNotes($("#nTitle").value.trim() || "Apuntes " + fmtDate(today()), t, sid, $("#nSplit").checked); save(); goToFolder(sid, n); };
 };
 function ingestNotes(title, text, sid, split) {
   const s = subj(sid); const sections = split && s ? splitSections(text) : [];
@@ -422,13 +417,103 @@ function matchTopic(s, title, create) {
   }
   if (bestScore >= 0.5) return best;
   if (!create) return null;
-  const t = { id: uid(), title: title.slice(0, 80), status: 0, weight: 2 }; s.topics.push(t); return t;
+  const t = { id: uid(), title: title.slice(0, 80), status: 0, weight: 2, fromNotes: true }; s.topics.push(t); return t;
 }
-const noteRow = (n) => {
-  const s = subj(n.subjectId); const t = topicOf(n.subjectId, n.topicId);
-  return `<div class="card row note"><b style="flex:1"><a href="#" data-open-note="${n.id}">${n.kind === "past" ? "🗂️" : "📄"} ${esc(n.title)}</a></b><span class="muted">${t ? "Tema: " + esc(t.title) : s ? "sin tema" : ""} · ${Math.round(n.text.length / 6)} palabras</span>
-  <button class="small" data-open-note="${n.id}">Abrir</button></div>`;
-};
+// ---------- Carpetas de apuntes por asignatura ----------
+const selNotes = new Set(); const openFolders = new Set(["none"]);
+const folderNotes = (key) => S.notes.filter((n) => (key === "none" ? !subj(n.subjectId) : n.subjectId === key));
+function folderHTML(key, inSubject = false) {
+  const s = subj(key); const notes = folderNotes(key); const sel = notes.filter((n) => selNotes.has(n.id)).length;
+  const open = openFolders.has(key) || (!inSubject && notes.length <= 8);
+  const name = s ? esc(s.name) : "Sin asignatura";
+  return `<details class="folder" data-folder="${key}" ${open ? "open" : ""} ${s ? `style="--fc:${s.color}"` : ""}>
+    <summary><span class="ficon">📁</span><b>${inSubject ? "Apuntes" : name}</b><span class="muted">${notes.length} ${notes.length === 1 ? "apunte" : "apuntes"}</span>${sel ? `<span class="pill warn">${sel} seleccionados</span>` : ""}</summary>
+    <div class="ftools">
+      ${notes.length ? `<label class="small"><input type="checkbox" data-fall ${sel && sel === notes.length ? "checked" : ""}> Seleccionar todo</label>
+      <button class="small danger" data-fdel ${sel ? "" : "disabled"}>🗑 Eliminar${sel ? ` (${sel})` : ""}</button>
+      <select class="small" data-fmove ${sel ? "" : "disabled"}><option value="">Mover a…</option>${S.subjects.filter((x) => x.id !== key).map((x) => `<option value="${x.id}">📁 ${esc(x.name)}</option>`).join("")}${key !== "none" ? `<option value="none">Sin asignatura</option>` : ""}</select>` : `<span class="muted small">Carpeta vacía.</span>`}
+      ${s ? `<label class="btn small">＋ Añadir apuntes <input type="file" data-fupload multiple accept="${DOC_ACCEPT}" hidden></label>` : ""}
+      ${notes.length > 1 ? `<button class="small" data-fempty>Vaciar carpeta</button>` : ""}
+      <span class="muted small" data-fst></span>
+    </div>
+    ${notes.map((n) => { const t = topicOf(n.subjectId, n.topicId); return `<div class="frow ${selNotes.has(n.id) ? "on" : ""}">
+      <input type="checkbox" data-nsel="${n.id}" ${selNotes.has(n.id) ? "checked" : ""} aria-label="Seleccionar ${esc(n.title)}">
+      <a href="#" data-open-note="${n.id}" class="ftitle">${n.kind === "past" ? "🗂️" : "📄"} ${esc(n.title)}</a>
+      <span class="muted small">${t ? "Tema: " + esc(t.title) + " · " : ""}${Math.round(n.text.length / 6)} palabras</span>
+      <button class="small" data-ndel="${n.id}" title="Eliminar" aria-label="Eliminar ${esc(n.title)}">✕</button></div>`; }).join("")}
+  </details>`;
+}
+// Tema creado solo por estos apuntes y sin progreso: se mueve o se borra con ellos
+function orphanTopic(n, ignoring) {
+  const s = subj(n.subjectId); const t = s?.topics.find((x) => x.id === n.topicId);
+  if (!t || !t.fromNotes || t.status || t.spent || t.mastery != null) return null;
+  if (S.notes.some((o) => o.topicId === t.id && o !== n && !ignoring.has(o.id))) return null;
+  if (S.exams.some((e) => e.topicIds?.includes(t.id))) return null;
+  return { s, t };
+}
+function deleteNotes(ids) {
+  const set = new Set(ids); if (!set.size) return;
+  const removed = S.notes.map((n, i) => [n, i]).filter(([n]) => set.has(n.id));
+  const topics = removed.map(([n]) => orphanTopic(n, set)).filter(Boolean).map(({ s, t }) => ({ s, t, i: s.topics.indexOf(t) }));
+  topics.forEach(({ s, t }) => (s.topics = s.topics.filter((x) => x !== t)));
+  S.notes = S.notes.filter((n) => !set.has(n.id)); ids.forEach((id) => selNotes.delete(id)); save(); rerender();
+  undoToast(`${removed.length} ${removed.length === 1 ? "apunte eliminado" : "apuntes eliminados"}`, () => {
+    removed.forEach(([n, i]) => S.notes.splice(Math.min(i, S.notes.length), 0, n));
+    topics.forEach(({ s, t, i }) => s.topics.splice(Math.min(i, s.topics.length), 0, t)); save(); rerender();
+  });
+}
+function undoToast(msg, undo) {
+  let u = $("#undo"); if (!u) { u = document.createElement("div"); u.id = "undo"; document.body.appendChild(u); }
+  u.innerHTML = `<span>${esc(msg)}</span><button>Deshacer</button>`; u.classList.add("show"); clearTimeout(u._h);
+  $("button", u).onclick = () => { undo(); u.classList.remove("show"); toast("Recuperado"); };
+  u._h = setTimeout(() => u.classList.remove("show"), 7000);
+}
+async function uploadFiles(files, sid, split, st) {
+  let added = 0;
+  for (const f of files) {
+    if (st) st.textContent = `Leyendo ${f.name}…`;
+    try { added += ingestNotes(f.name.replace(/\.[^.]+$/, ""), await fileText(f, (m) => st && (st.textContent = `${f.name}: ${m}`)), sid, split); }
+    catch (err) { toast(`Error con ${f.name}: ${err.message}`); }
+  }
+  save(); return added;
+}
+// Lleva a la carpeta de la asignatura y la resalta
+function goToFolder(sid, added) {
+  if (!subj(sid)) { openFolders.add("none"); R.notes(); toast(`${added} apuntes guardados en “Sin asignatura”. Muévelos a su carpeta cuando quieras.`); return; }
+  openFolders.add(sid); show("subjects");
+  const f = $(`#view-subjects [data-folder="${sid}"]`); if (f) { f.scrollIntoView({ behavior: "smooth", block: "center" }); f.classList.add("flash"); setTimeout(() => f.classList.remove("flash"), 2200); }
+  toast(`${added} ${added === 1 ? "apunte guardado" : "apuntes guardados"} en 📁 ${subj(sid).name}`);
+}
+document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches?.("details[data-folder]")) d.open ? openFolders.add(d.dataset.folder) : openFolders.delete(d.dataset.folder); }, true);
+document.addEventListener("change", async (e) => {
+  const f = e.target.closest("[data-folder]"); if (!f) return; const key = f.dataset.folder; const T = e.target;
+  if (T.dataset.nsel) { T.checked ? selNotes.add(T.dataset.nsel) : selNotes.delete(T.dataset.nsel); }
+  else if (T.matches("[data-fall]")) folderNotes(key).forEach((n) => (T.checked ? selNotes.add(n.id) : selNotes.delete(n.id)));
+  else if (T.matches("[data-fmove]") && T.value) {
+    const to = T.value === "none" ? null : T.value; const ids = folderNotes(key).filter((n) => selNotes.has(n.id));
+    const moving = new Set(ids.map((n) => n.id));
+    ids.forEach((n) => {
+      const orphan = orphanTopic(n, moving); const dest = subj(to);
+      if (orphan) orphan.s.topics = orphan.s.topics.filter((x) => x !== orphan.t);
+      n.subjectId = to;
+      n.topicId = !dest ? null : matchTopic(dest, n.title, false)?.id || (orphan ? (dest.topics.push(orphan.t), orphan.t.id) : null);
+      selNotes.delete(n.id);
+    });
+    openFolders.add(to || "none"); save(); toast(`${ids.length} apuntes movidos a ${to ? "📁 " + subj(to).name : "Sin asignatura"}`);
+  }
+  else if (T.matches("[data-fupload]")) { const n = await uploadFiles([...T.files], key, true, $("[data-fst]", f)); openFolders.add(key); toast(`${n} apuntes añadidos a 📁 ${subj(key)?.name}`); }
+  else return;
+  e.stopPropagation(); rerender();
+}, true);
+document.addEventListener("click", (e) => {
+  const f = e.target.closest("[data-folder]"); if (!f) return; const key = f.dataset.folder; const T = e.target;
+  if (T.dataset.ndel) deleteNotes([T.dataset.ndel]);
+  else if (T.matches("[data-fdel]")) deleteNotes(folderNotes(key).filter((n) => selNotes.has(n.id)).map((n) => n.id));
+  else if (T.matches("[data-fempty]")) deleteNotes(folderNotes(key).map((n) => n.id));
+  else return;
+  e.preventDefault();
+});
+
 function noteModal(id) {
   const n = S.notes.find((x) => x.id === id); if (!n) return; const s = subj(n.subjectId); const g = n.gen || {};
   modal(`<div class="row"><input id="nmTitle" value="${esc(n.title)}" class="title-in" style="flex:1"></div>
@@ -442,7 +527,7 @@ function noteModal(id) {
   const saveMeta = () => { n.title = $("#nmTitle").value.trim() || n.title; n.text = $("#nmText").value; n.subjectId = $("#nmSubj").value || null; n.topicId = $("#nmTopic").value || null; save(); };
   ["#nmTitle", "#nmText", "#nmTopic"].forEach((q) => ($(q).onchange = saveMeta));
   $("#nmSubj").onchange = () => { saveMeta(); n.topicId = null; save(); noteModal(id); };
-  $("#nmDel").onclick = () => { if (confirm("¿Eliminar estos apuntes?")) { S.notes = S.notes.filter((x) => x !== n); save(); closeModal(); } };
+  $("#nmDel").onclick = () => { closeModalSilently(); deleteNotes([n.id]); };
   $$("[data-gen]").forEach((b) => (b.onclick = async () => { saveMeta(); $("#nmOut").innerHTML = "<p>Generando…</p>"; await generateFor(n, b.dataset.gen); $("#nmOut").innerHTML = genHTML(n); bindGen(n); }));
   bindGen(n);
 }
