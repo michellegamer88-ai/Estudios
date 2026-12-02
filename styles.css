@@ -187,3 +187,4 @@ input[type=color]{width:44px;height:38px;padding:2px;cursor:pointer}
 :root[data-theme=light] #modal{background:#17162b88}
 :root[data-theme=light] .ring #clock{background:var(--panel)}
 .hm{max-width:720px}
+.gdoc{background:var(--panel2);border-radius:12px;padding:12px;margin:10px 0}

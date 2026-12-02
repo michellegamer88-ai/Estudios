@@ -5,6 +5,7 @@ import { hasAI, aiGenerate, aiCorrect, aiExam, aiVerdict, aiSearchPastExams } fr
 import { METHODS, method, STYLE_NAMES, STYLE_DESC, TEST, scoreTest, recommendMethods } from "./methods.js";
 import { buildPlan, forecast } from "./planner.js";
 import * as pomo from "./pomodoro.js";
+import { readDocument, DOC_ACCEPT, fetchGoogleDoc, parseGoogleLink } from "./docs.js";
 
 // ---------- Navegación y modal ----------
 const R = {};
@@ -56,6 +57,7 @@ async function pdfText(file) {
 async function fileText(file, progress) {
   if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return pdfText(file);
   if (file.type.startsWith("image/")) return ocrImage(file, progress);
+  const doc = await readDocument(file); if (doc != null) return doc;
   return file.text();
 }
 
@@ -342,7 +344,7 @@ function pastExamsModal(s) {
     <h3>Búsqueda automática con IA</h3>${hasAI() ? `<button class="primary" id="aiSearch">🤖 Buscar exámenes con IA</button><div id="aiRes"></div>` : `<p class="muted">Pon tu clave de IA en ⚙️ Perfil y Apuntia buscará y te listará los exámenes encontrados.</p>`}
     <h3>Mis exámenes antiguos guardados</h3><div id="savedPast">${saved.map((x) => `<div class="row"><a target="_blank" rel="noopener" href="${esc(x.url)}">📄 ${esc(x.title)}</a><button class="small" data-pdel="${x.id}">✕</button></div>`).join("") || `<p class="muted">Ninguno.</p>`}</div>
     <form id="pAdd" class="row"><input name="t" placeholder="Título" required><input name="u" placeholder="https://…" type="url" required style="flex:1"><button>Guardar enlace</button></form>
-    <p>¿Lo has descargado? <label class="btn">📤 Subir examen antiguo (PDF/foto) <input type="file" id="pFile" accept=".pdf,image/*,.txt" hidden></label> <span class="muted" id="pSt">Se usará para tus simulacros.</span></p>`);
+    <p>¿Lo has descargado? <label class="btn">📤 Subir examen antiguo (PDF, Word, Google Docs, foto) <input type="file" id="pFile" accept="${DOC_ACCEPT}" hidden></label> <span class="muted" id="pSt">Se usará para tus simulacros.</span></p>`);
   $("#pAdd").onsubmit = (e) => { e.preventDefault(); S.pastExams.push({ id: uid(), subjectId: s.id, title: e.target.t.value, url: e.target.u.value }); save(); pastExamsModal(s); };
   $("#savedPast").onclick = (e) => { const id = e.target.dataset.pdel; if (id) { S.pastExams = S.pastExams.filter((x) => x.id !== id); save(); pastExamsModal(s); } };
   $("#pFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; $("#pSt").textContent = "Leyendo…"; try { const text = await fileText(f, (m) => ($("#pSt").textContent = m)); S.notes.push({ id: uid(), title: "Examen antiguo · " + f.name.replace(/\.[^.]+$/, ""), text, subjectId: s.id, topicId: null, kind: "past", gen: {} }); save(); $("#pSt").textContent = "✅ Guardado. Entrará en tus simulacros."; } catch (err) { $("#pSt").textContent = "Error: " + err.message; } };
@@ -364,10 +366,13 @@ R.notes = () => {
   const groups = S.subjects.map((s) => ({ s, notes: S.notes.filter((n) => n.subjectId === s.id) })).concat([{ s: null, notes: S.notes.filter((n) => !subj(n.subjectId)) }]).filter((g) => g.notes.length);
   $("#view-notes").innerHTML = `<h1>📄 Apuntes</h1>
     <div class="card"><h2>Subir apuntes</h2>
-      <div class="row"><select id="nSubj">${subjOptions(nState.subjectId)}</select><input type="file" id="nFiles" accept=".pdf,.txt,.md,image/*" multiple>
+      <div class="row"><select id="nSubj">${subjOptions(nState.subjectId)}</select><input type="file" id="nFiles" accept="${DOC_ACCEPT}" multiple>
       <label><input type="checkbox" id="nSplit" checked> Dividir por temas automáticamente</label></div>
-      <p class="muted">Sube PDF, fotos o texto. Apuntia detecta los temas, los asocia a los de la asignatura (o los crea) y el calendario te dirá qué apuntes estudiar cada día.</p>
+      <p class="muted">Sube PDF, Word o Google Docs (.docx), Presentaciones (.pptx), OpenDocument, fotos o texto. Apuntia detecta los temas, los asocia a los de la asignatura (o los crea) y el calendario te dirá qué apuntes estudiar cada día.</p>
       <div id="nSt" class="muted"></div>
+      <div class="gdoc"><b>📎 Desde Google Docs o Presentaciones</b>
+        <div class="row"><input id="gUrl" type="url" placeholder="Pega el enlace: https://docs.google.com/document/d/…" style="flex:1"><button class="primary" id="gGo">Importar</button></div>
+        <div id="gSt" class="muted small">El documento debe estar compartido como “Cualquier persona con el enlace”.</div></div>
       <details><summary>…o pega el texto</summary><input id="nTitle" placeholder="Título"><textarea id="nText" rows="8" placeholder="Pega aquí tus apuntes"></textarea><button class="primary" id="nPaste">Guardar apuntes</button></details>
     </div>
     ${groups.map((g) => `<h2>${g.s ? dot(g.s) + esc(g.s.name) : "Sin asignatura"}</h2>${g.notes.map(noteRow).join("")}`).join("") || `<p class="muted">Aún no hay apuntes.</p>`}`;
@@ -380,6 +385,20 @@ R.notes = () => {
       catch (err) { toast(`Error con ${f.name}: ${err.message}`); }
     }
     save(); toast(`${added} apuntes guardados`); R.notes();
+  };
+  $("#gGo").onclick = async () => {
+    const url = $("#gUrl").value.trim(); if (!parseGoogleLink(url)) return ($("#gSt").innerHTML = "⚠️ Pega un enlace de Google Docs o Presentaciones (docs.google.com/document/… o /presentation/…).");
+    $("#gSt").textContent = "Importando…"; $("#gGo").disabled = true;
+    try {
+      const { text, title } = await fetchGoogleDoc(url);
+      const n = ingestNotes(title, text, $("#nSubj").value || null, $("#nSplit").checked); save(); toast(`${n} apuntes importados de Google`); R.notes();
+    } catch (err) {
+      $("#gGo").disabled = false;
+      $("#gSt").innerHTML = `⚠️ Google no ha dejado leerlo directamente (${esc(err.message)}). Hazlo así, funciona siempre:<br>
+        <b>1.</b> En el documento: <b>Archivo → Descargar → Microsoft Word (.docx)</b> (en Presentaciones: <b>PowerPoint (.pptx)</b>).<br>
+        <b>2.</b> Súbelo con el botón de archivos de arriba.<br>
+        Otra opción: <b>Archivo → Compartir → Publicar en la Web</b>, copia ese enlace y pégalo aquí.`;
+    }
   };
   $("#nPaste").onclick = () => { const t = $("#nText").value.trim(); if (t.length < 30) return toast("Pega más texto"); ingestNotes($("#nTitle").value.trim() || "Apuntes " + fmtDate(today()), t, $("#nSubj").value || null, $("#nSplit").checked); save(); R.notes(); };
 };
