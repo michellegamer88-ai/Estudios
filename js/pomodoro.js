@@ -33,17 +33,24 @@ export function ringAlarm(seconds = 60) {
 export function stopAlarm() { clearTimeout(alarmTimer); try { alarmCtx?.close(); } catch {} alarmCtx = null; navigator.vibrate?.(0); $("#alarmBar") && ($("#alarmBar").hidden = true); }
 
 // Descarga un evento .ics con alarma: el calendario del móvil/ordenador sonará aunque la web esté cerrada
-export function downloadICS(endAt, title) {
+export function downloadICS(endAt, title) { downloadAlarms([{ at: endAt, title }]); }
+// Crea un archivo de calendario con una o varias alarmas. El calendario del móvil las hace sonar
+// aunque la pantalla esté apagada, el móvil bloqueado o la web cerrada.
+export function downloadAlarms(list) {
   const f = (d) => new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Apuntia//ES", "BEGIN:VEVENT", `UID:${Date.now()}@apuntia`, `DTSTAMP:${f(Date.now())}`, `DTSTART:${f(endAt)}`, `DTEND:${f(endAt + 60000)}`, `SUMMARY:⏰ ${title}`,
-    "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${title}`, "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = "alarma-apuntia.ics"; a.click();
+  const ev = list.flatMap(({ at, title }, i) => ["BEGIN:VEVENT", `UID:${at}-${i}@apuntia`, `DTSTAMP:${f(Date.now())}`, `DTSTART:${f(at)}`, `DTEND:${f(at + 60000)}`, `SUMMARY:⏰ ${title}`, "TRANSP:TRANSPARENT",
+    "BEGIN:VALARM", "ACTION:AUDIO", "TRIGGER;RELATED=START:PT0M", "END:VALARM",
+    "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${title}`, "TRIGGER;RELATED=START:PT0M", "END:VALARM", "END:VEVENT"]);
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Apuntia//ES", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", ...ev, "END:VCALENDAR"].join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" })); a.download = "alarma-apuntia.ics";
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 }
 
 let wakeLock = null;
-async function toggleWake(on) {
+export const wakeOn = () => !!wakeLock;
+export async function toggleWake(on) {
   try { if (on) wakeLock = await navigator.wakeLock.request("screen"); else { await wakeLock?.release(); wakeLock = null; } }
-  catch { toast("Tu navegador no permite mantener la pantalla encendida"); $("#pWake").checked = false; }
+  catch { toast("Tu navegador no permite mantener la pantalla encendida"); ["#pWake", "#ctWake"].forEach((q) => $(q) && ($(q).checked = false)); }
 }
 
 export function startPhase(phase = "work", opts = {}) {

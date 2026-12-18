@@ -1,13 +1,13 @@
 // Temporizador libre: estudio del tiempo que quieras + descanso configurable.
 // Guarda la hora de fin, así sigue contando aunque cierres la web o apagues la pantalla.
 import { $, $$, S, save, subj, esc, toast, fmtTime, fmtMin, logStudy } from "./core.js";
-import { ringAlarm, stopAlarm, downloadICS, askNotifications, notify } from "./pomodoro.js";
+import { ringAlarm, stopAlarm, downloadICS, downloadAlarms, askNotifications, notify, toggleWake, wakeOn } from "./pomodoro.js";
 
 const STUDY_PRESETS = [15, 25, 30, 45, 60, 90, 120];
 const BREAK_PRESETS = [5, 10, 15, 20, 30];
 let tick = null;
 
-const prefs = () => { const p = (S.ctPrefs ||= { study: 45, brk: 5, subjectId: null, autoBreak: true }); p.topicIds ||= []; p.section ??= ""; return p; };
+const prefs = () => { const p = (S.ctPrefs ||= { study: 45, brk: 5, subjectId: null, autoBreak: true }); p.topicIds ||= []; p.section ??= ""; p.phoneAlarm ??= true; return p; };
 // Reparte los minutos entre los temas elegidos y guarda la sección
 function saveStudy(t, minutes) {
   if (minutes < 1) return;
@@ -29,12 +29,20 @@ const fmtClock = (ms) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${String(m).padStart(2, "0")}:${ss}`;
 };
 
-export function start(mode, minutes) {
+export function start(mode, minutes, auto = false) {
   stopAlarm();
   const min = Math.max(1, Math.min(600, Math.round(minutes)));
   if (mode === "study") prefs().study = min; else prefs().brk = min;
   S.ctimer = { mode, lenMs: min * 60000, endAt: Date.now() + min * 60000, startedAt: Date.now(), studiedMs: 0, ...(mode === "study" ? { subjectId: prefs().subjectId, topicIds: [...prefs().topicIds], section: prefs().section.trim() } : {}) };
   save(); askNotifications(); run(); render();
+  if (prefs().phoneAlarm && !auto) phoneAlarms();
+}
+// Alarma(s) en el calendario del móvil: fin del estudio y, si el descanso empieza solo, fin del descanso
+function phoneAlarms() {
+  const t = S.ctimer; if (!t?.endAt) return; const p = prefs();
+  const list = [{ at: t.endAt, title: t.mode === "study" ? "Fin del estudio: toca descansar (Apuntia)" : "Fin del descanso: a estudiar (Apuntia)" }];
+  if (t.mode === "study" && p.autoBreak) list.push({ at: t.endAt + p.brk * 60000, title: "Fin del descanso: a estudiar (Apuntia)" });
+  downloadAlarms(list); toast("📲 Abre el archivo descargado y añádelo a tu calendario: sonará aunque apagues la pantalla");
 }
 function pause() {
   const t = S.ctimer; if (!t) return;
@@ -55,7 +63,7 @@ function finish(late = false) {
     saveStudy(t, Math.round(t.lenMs / 60000));
     const msg = `¡Tiempo de estudio terminado${late ? " (a las " + fmtTime(t.endAt) + ")" : ""}! Toca descansar ${prefs().brk} min.`;
     ringAlarm(); notify("⏰ Apuntia · Temporizador", msg); toast(msg);
-    if (prefs().autoBreak && !late) { S.ctimer = null; start("brk", prefs().brk); return; }
+    if (prefs().autoBreak && !late) { S.ctimer = null; start("brk", prefs().brk, true); return; }
     S.ctimer = { mode: "done-study" };
   } else {
     const msg = "¡Se acabó el descanso! A estudiar."; ringAlarm(); notify("⏰ Apuntia · Descanso", msg); toast(msg);
@@ -89,7 +97,7 @@ export function render() {
       <div id="tRing" class="ring"><div id="tClock" class="tclock">--:--</div></div>
       ${running ? `<p class="muted">Termina a las <b>${fmtTime(t.endAt)}</b>. Puedes cerrar la web: el tiempo sigue contando.</p>` : ""}
       <div class="row center">
-        ${active ? `<button class="primary" id="ctPause">${running ? "⏸ Pausar" : "▶ Continuar"}</button><button id="ctReset">■ ${mode === "study" ? "Parar y guardar" : "Terminar descanso"}</button>${running ? `<button id="ctIcs" title="Crea una alarma en el calendario de tu móvil u ordenador">⏰ Alarma en mi dispositivo</button>` : ""}` : ""}
+        ${active ? `<button class="primary" id="ctPause">${running ? "⏸ Pausar" : "▶ Continuar"}</button><button id="ctReset">■ ${mode === "study" ? "Parar y guardar" : "Terminar descanso"}</button>${running ? `<button id="ctIcs" title="Crea una alarma en el calendario de tu móvil u ordenador">📲 Poner alarma en el móvil</button>` : ""}` : ""}
         ${t?.mode === "done-study" ? `<button class="primary" id="ctGoBrk">☕ Descansar ${p.brk} min</button><button id="ctGoStudy">📚 Seguir estudiando ${fmtMin(p.study)}</button>` : ""}
         ${t?.mode === "done-brk" ? `<button class="primary" id="ctGoStudy">📚 Estudiar ${fmtMin(p.study)}</button><button id="ctGoBrk">☕ Otros ${p.brk} min</button>` : ""}
       </div>
@@ -114,7 +122,14 @@ export function render() {
         <button class="big" id="ctStartBrk">☕ Empezar descanso</button>
       </div>
     </div>
-    <p class="muted small">🔔 Al terminar suena una alarma, vibra y aparece una notificación (permite las notificaciones). Si cierras el navegador, el tiempo sigue contando y te avisará al volver a abrir la web. Para que suene con todo cerrado, usa <b>⏰ Alarma en mi dispositivo</b>. Los minutos de estudio se guardan en 📈 Progreso.</p>`;
+    <div class="card alarmcard">
+      <h2>🔔 Que la alarma suene aunque apagues la pantalla</h2>
+      <label class="switchrow"><input type="checkbox" id="ctPhone" ${p.phoneAlarm ? "checked" : ""}><span><b>📲 Crear la alarma en el calendario del móvil al empezar</b><br><span class="muted small">Al pulsar “Empezar” se descarga un archivo de alarma. Ábrelo y toca <b>Añadir</b> en tu calendario. El calendario del móvil sonará a la hora exacta aunque la pantalla esté apagada, el móvil bloqueado o la web cerrada.${p.autoBreak ? " Incluye también el fin del descanso." : ""}</span></span></label>
+      <label class="switchrow"><input type="checkbox" id="ctWake" ${wakeOn() ? "checked" : ""}><span><b>🔆 Mantener la pantalla encendida</b><br><span class="muted small">Mientras la web esté abierta, la pantalla no se apaga y la alarma de la web suena seguro.</span></span></label>
+      <div class="row"><button id="ctTest">🔊 Probar sonido</button><button id="ctNotif">🔔 Permitir notificaciones</button></div>
+      <details class="small"><summary>¿Por qué hace falta?</summary><p class="muted">Una página web no puede sonar con el navegador cerrado o la pantalla apagada: el móvil la duerme para ahorrar batería. La alarma del calendario la hace sonar el propio móvil, por eso sí funciona. Si pausas o paras el temporizador, borra el evento del calendario si ya no lo necesitas. Con el móvil totalmente apagado (sin encender) no puede sonar ninguna app.</p></details>
+    </div>
+    <p class="muted small">Los minutos de estudio se guardan en 📈 Progreso.</p>`;
   const readStudy = () => Math.max(1, (+$("#ctH").value || 0) * 60 + (+$("#ctM").value || 0));
   const confirmReplace = () => !active || window.confirm?.("Ya hay un temporizador en marcha. ¿Empezar uno nuevo?") !== false;
   const markChips = () => { $$("[data-ctstudy]").forEach((b) => b.classList.toggle("on", +b.dataset.ctstudy === p.study)); $$("[data-ctbrk]").forEach((b) => b.classList.toggle("on", +b.dataset.ctbrk === p.brk)); };
@@ -127,12 +142,16 @@ export function render() {
   $("#ctSec").oninput = () => { p.section = $("#ctSec").value; syncRunning(); save(); };
   $("#ctSec").onchange = () => { p.section = $("#ctSec").value.trim(); syncRunning(); save(); const w = $(".ctwhat"); if (w && S.ctimer?.mode === "study") w.innerHTML = whatLabel(S.ctimer); };
   function syncRunning() { const c = S.ctimer; if (c?.mode === "study") Object.assign(c, { subjectId: p.subjectId, topicIds: [...p.topicIds], section: p.section }); }
-  $("#ctAuto").onchange = (e) => { p.autoBreak = e.target.checked; save(); };
+  $("#ctAuto").onchange = (e) => { p.autoBreak = e.target.checked; save(); render(); };
+  $("#ctPhone").onchange = (e) => { p.phoneAlarm = e.target.checked; save(); };
+  $("#ctWake").onchange = (e) => toggleWake(e.target.checked);
+  $("#ctTest").onclick = () => ringAlarm(3);
+  $("#ctNotif").onclick = async () => { await askNotifications(); toast(window.Notification?.permission === "granted" ? "Notificaciones activadas" : "No se han permitido las notificaciones"); };
   $("#ctStartStudy").onclick = () => { if (!confirmReplace()) return; if (S.ctimer?.mode === "study") reset(true); start("study", readStudy()); };
   $("#ctStartBrk").onclick = () => { if (!confirmReplace()) return; if (S.ctimer?.mode === "study") reset(true); start("brk", p.brk); };
   $("#ctPause") && ($("#ctPause").onclick = pause);
   $("#ctReset") && ($("#ctReset").onclick = () => reset(true));
-  $("#ctIcs") && ($("#ctIcs").onclick = () => downloadICS(S.ctimer.endAt, S.ctimer.mode === "study" ? "Fin del tiempo de estudio (Apuntia)" : "Fin del descanso (Apuntia)"));
+  $("#ctIcs") && ($("#ctIcs").onclick = phoneAlarms);
   $("#ctGoBrk") && ($("#ctGoBrk").onclick = () => start("brk", p.brk));
   $("#ctGoStudy") && ($("#ctGoStudy").onclick = () => start("study", p.study));
   draw();
