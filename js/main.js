@@ -5,6 +5,7 @@ import { hasAI, aiGenerate, aiCorrect, aiExam, aiVerdict, aiSearchPastExams } fr
 import { METHODS, method, STYLE_NAMES, STYLE_DESC, TEST, scoreTest, recommendMethods } from "./methods.js";
 import { buildPlan, forecast } from "./planner.js";
 import * as pomo from "./pomodoro.js";
+import * as ctimer from "./timer.js";
 import { readDocument, DOC_ACCEPT, fetchGoogleDoc, parseGoogleLink } from "./docs.js";
 
 // ---------- Navegación y modal ----------
@@ -906,6 +907,7 @@ function survivalPlan(ex) {
 // POMODORO, MÉTODOS, PROGRESO, PERFIL
 // =====================================================================
 R.timer = () => pomo.render();
+R.ctimer = () => ctimer.render();
 
 R.methods = () => {
   const st = S.profile.style; const rec = recommendMethods(st);
@@ -1046,5 +1048,6 @@ let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; });
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 pomo.resumeOnLoad();
+ctimer.resumeOnLoad();
 show("dashboard");
 if (!S.profile.onboarded) onboarding(0);

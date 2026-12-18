@@ -8,7 +8,7 @@ let tick = null, alarmCtx = null, alarmTimer = null;
 export async function askNotifications() {
   if ("Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch {} }
 }
-async function notify(title, body) {
+export async function notify(title, body) {
   try {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     const reg = await navigator.serviceWorker?.getRegistration();

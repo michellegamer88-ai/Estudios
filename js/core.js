@@ -71,9 +71,9 @@ export function predictGrade(ex) {
 }
 
 // Registra tiempo de estudio y actualiza el tema
-export function logStudy(min, subjectId, topicId, method) {
+export function logStudy(min, subjectId, topicId, method, note) {
   if (!min || min < 1) return;
-  S.logs.push({ date: today(), min, subjectId: subjectId || null, topicId: topicId || null, method: method || null });
+  S.logs.push({ date: today(), min, subjectId: subjectId || null, topicId: topicId || null, method: method || null, ...(note ? { note } : {}) });
   const s = subj(subjectId); const t = s?.topics.find((x) => x.id === topicId);
   if (t) {
     t.spent = (t.spent || 0) + min; const per = s.perTopic || 45;

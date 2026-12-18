@@ -225,3 +225,18 @@ details.card>summary{cursor:pointer}
 .cday.picked{border-color:var(--pc)!important;background:color-mix(in srgb,var(--pc) 18%,var(--panel2))}
 .pin{font-size:.68rem;color:var(--text)}
 .pindot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:3px;vertical-align:middle}
+
+/* Temporizador libre */
+.ring .tclock{width:220px;height:220px;border-radius:50%;background:var(--panel);display:flex;align-items:center;justify-content:center;font-size:3.4rem;font-variant-numeric:tabular-nums}
+.ctmain.isbrk .ring{background:conic-gradient(#2ecc71 calc(var(--p)*1%),var(--panel2) 0)}
+.ctwhat{font-size:.95rem;color:var(--text);margin-top:4px}
+.ctin{display:flex;align-items:center;gap:6px;font-size:1.1rem}
+.ctin input{width:84px;font-size:1.4rem;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chipbtn{border-radius:99px;padding:6px 12px;font-size:.9rem}
+.chipbtn.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.ctfield{display:flex;flex-direction:column;gap:4px;margin:10px 0}
+.ctfield input,.ctfield select{width:100%}
+button.big{width:100%;padding:14px;font-size:1.05rem;margin-top:10px}
+.ctgrid .card{display:flex;flex-direction:column}
+@media (max-width:760px){.ctgrid{grid-template-columns:1fr}.ring .tclock{width:200px;height:200px;font-size:2.8rem}}
